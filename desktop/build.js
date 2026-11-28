@@ -10,6 +10,8 @@ const d = new Date(), stamp = String(d.getMonth() + 1).padStart(2, "0") + String
 const C = ch === "test"
   ? { home: "https://test.kairos.meyerlabs.dev/", appId: "com.kairos.os.test", name: "KAIROS OS TEST", repo: "Kairos-test", version: "0.99." + stamp }
   : { home: process.env.KAIROS_LIVE_HOME || "https://meyerjos004.github.io/rewind/", appId: "com.kairos.os", name: "KAIROS OS Beta", repo: "rewind", version: pkg.version };
+// KING_APPICON (King, Nov 28): TEST app = the red K, Live app = the new black K
+fs.copyFileSync(path.join(__dirname, "..", ch === "test" ? "icon-512.png" : "brand/k-icon-512.png"), path.join(__dirname, "build", "icon.png"));
 fs.writeFileSync(path.join(__dirname, "channel.json"), JSON.stringify({ channel: ch, home: C.home, built: d.toISOString() }, null, 1));
 execSync("node copy-web.js", { cwd: __dirname, stdio: "inherit" });
 const bin = path.join(__dirname, "node_modules", ".bin", process.platform === "win32" ? "electron-builder.cmd" : "electron-builder");

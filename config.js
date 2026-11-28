@@ -14,5 +14,6 @@
     spotify: "7ebb4e11f8a94637b0529753f6f0c51b",   // Spotify app Client ID (public). Each person signs into their own Spotify.
     google: "795918612368-qjpjfhvkvq68bsq9lfarmpqr06p8n70g.apps.googleusercontent.com",    // Google OAuth Client ID (public). Each person signs into their own YouTube.
   };
+  if (window.KAIROS_DESKTOP || /Electron/.test(navigator.userAgent) || matchMedia("(display-mode: standalone)").matches) document.documentElement.classList.add("kz-desktop");   // KING_APPNOGET
   if (test) document.addEventListener("DOMContentLoaded", () => { const b = document.createElement("div"); b.className = "testbadge"; b.textContent = "TEST"; b.title = "Test build: separate database, not the real app"; document.body.appendChild(b); document.title = "TEST · " + document.title; });
 })();

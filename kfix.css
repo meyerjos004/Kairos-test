@@ -122,3 +122,8 @@ body .fchat .dmside{padding:8px 6px 8px 2px}
 body a.primary,body a.primary:visited{color:var(--inktxt,#fff)!important;text-decoration:none}
 body.ui2.at-luxury a.primary,body.ui2.at-luxury a.primary:visited{color:#0b0a08!important;background:linear-gradient(135deg,#e6c98a,#b08a45)!important}
 a.gdl{display:flex;align-items:center;justify-content:center;min-height:44px;font-weight:600}
+
+/* KING_AUTHCLEAN (Nov 28): nothing from the trading screen floats over the sign-in card (King saw the favorites bar + order pad on test.kairos) */
+body:has(#auth:not(.hidden)) :is(#favbar,#qzbar,#pad,#dock,#tfbar,#xpbar){display:none!important}
+/* KING_APPNOGET (Nov 28): inside the installed app there's nothing to "get" */
+html.kz-desktop :is(#a-get,#s-get){display:none!important}

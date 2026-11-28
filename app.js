@@ -2702,10 +2702,10 @@ const nmsg = (m) => ($("n-msg").textContent = m);
 /* ---------------- prefs / settings / admin ---------------- */
 // KING_DEF1122 (Nov 22, King): everyone starts on MNQ + MES side by side, 60x replay, and no stop/target pre-ticked. Applied once per person.
 function defaults1122(force) { if (prefs.def1122c || (navigator.webdriver && !force)) return; const first = !prefs.def1122b; prefs.def1122b = prefs.def1122c = 1; if (first) prefs.layout = "2"; prefs.syms = ["MNQ", "MES"]; prefs.lastSym = "MNQ"; prefs.ordSl = false; prefs.ordTp = false; prefs.sym = "MNQ"; try { $("sym").value = "MNQ"; } catch (e) {} prefs.autoBr = false; prefs.spd = "60"; if (prefs.sync) prefs.sync.sym = false; try { savePrefs(); } catch (e) {} }
-async function loadPrefs() { if (DEMO) return; const { data } = await sb.from("prefs").select("data").maybeSingle(); if (data && data.data) { const d = data.data; Object.assign(prefs, d); try { if (d.lang && window.kLang) setTimeout(() => kLang.apply(), 0); } catch (e) {}   /* KING_SWEDISH2: language from the cloud prefs */ prefs.keys = { ...DEF_KEYS, ...(d.keys || {}) }; prefs.pad = { show: true, x: null, y: null, ...(d.pad || {}) }; if (!Array.isArray(prefs.tfs)) prefs.tfs = DEF_TFS.slice(); if (!LAYOUTS[prefs.layout] && !LAYS[prefs.layout]) prefs.layout = "1"; if (!Array.isArray(prefs.lotset)) prefs.lotset = [1, 2, 3, 5, 10]; if (!Array.isArray(prefs.favs)) prefs.favs = ["trend", "hline", "rect", "long", "short"]; if (prefs.favShow == null) prefs.favShow = true; prefs.ind = { ...IND_DEF, ...(d.ind || {}) };
+let prefsAt = ""; async function loadPrefs() { if (DEMO) return; const { data } = await sb.from("prefs").select("data,updated_at").maybeSingle(); if (data) prefsAt = data.updated_at || ""; if (data && data.data) { const d = data.data; Object.assign(prefs, d); try { if (d.lang && window.kLang) setTimeout(() => kLang.apply(), 0); } catch (e) {}   /* KING_SWEDISH2: language from the cloud prefs */ prefs.keys = { ...DEF_KEYS, ...(d.keys || {}) }; prefs.pad = { show: true, x: null, y: null, ...(d.pad || {}) }; if (!Array.isArray(prefs.tfs)) prefs.tfs = DEF_TFS.slice(); if (!LAYOUTS[prefs.layout] && !LAYS[prefs.layout]) prefs.layout = "1"; if (!Array.isArray(prefs.lotset)) prefs.lotset = [1, 2, 3, 5, 10]; if (!Array.isArray(prefs.favs)) prefs.favs = ["trend", "hline", "rect", "long", "short"]; if (prefs.favShow == null) prefs.favShow = true; prefs.ind = { ...IND_DEF, ...(d.ind || {}) };
     if (!prefs.syncDef1) { prefs.sync = { sym: false, int: true, cross: true, time: false, range: false }; prefs.syncDef1 = true; }   // KING_SYNCDEF (Nov 14)
   } }   // KING_INDOFF (King, Nov 14): no reset for existing users (Ben, Will, Ryan keep theirs); new users start with everything off via IND_DEF
-function savePrefs() { try { if (!DEMO && !navigator.webdriver) localStorage.setItem("kz-prefs:" + (localStorage.getItem("kz-uid") || ""), JSON.stringify(prefs)); } catch (e) {} if (!DEMO && user) sb.from("prefs").upsert({ user_id: user.id, data: prefs, updated_at: new Date().toISOString() }).then(() => {}); }
+function savePrefs() { try { if (!DEMO && !navigator.webdriver) localStorage.setItem("kz-prefs:" + (localStorage.getItem("kz-uid") || ""), JSON.stringify(prefs)); } catch (e) {} if (!DEMO && user) { const at = new Date().toISOString(); prefsAt = at; sb.from("prefs").upsert({ user_id: user.id, data: prefs, updated_at: at }).then(() => {}); } }
 const KEYNAMES = { buy: "Buy market", sell: "Sell market", joinbid: "Join bid", joinask: "Join ask", reverse: "Reverse", flatten: "Flatten all", cancel: "Cancel all", close: "Close all", be: "Stop to breakeven", trend: "Trend line", hline: "Horizontal line", vline: "Vertical line", rect: "Zone", long: "Long position", short: "Short position", measure: "Measure" };
 function fillSettings() {
   if ($("s-name")) $("s-name").value = (me && me.name) || "";
@@ -3621,7 +3621,16 @@ async function mediaPop() { const m = $("media"); if (mediaWin) { try { mediaWin
 $("m-pop").onclick = mediaPop;
 
 /* KING_GRIDLINES (Nov 11, King's "grid in background toggle"): Chart settings → Canvas → Grid lines (None / Both / Vertical / Horizontal) + strength, like Tradesea's Canvas tab */
-function gridOpts() { const g = (prefs && prefs.gridl) || "both", a = Math.max(0, Math.min(30, prefs && prefs.gridA != null ? prefs.gridA : 4)) / 100, c = _rgba(((prefs && prefs.cs && prefs.cs.gridc) || "#ffffff"), a);
+/* KING_GRIDCONTRAST (King, Nov 28: "grid lines aren't contrasted anymore"): the grid always reads against the chart's real background:
+   dark lines on light charts, light lines on dark charts, whatever color was saved. */
+function kLumG(c) { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || "").trim()); if (m) { const n = parseInt(m[1], 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; }
+  const r = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(String(c || "")); return r ? (0.2126 * r[1] + 0.7152 * r[2] + 0.0722 * r[3]) / 255 : null; }
+function kChartBgLum() { const C = (prefs && prefs.cs) || {}; if (C.bgk === "solid" && kLumG(C.bg1) != null) return kLumG(C.bg1);
+  try { const el = document.querySelector(".pane, #charts, #app") || document.body; let n = el; while (n) { const b = getComputedStyle(n).backgroundColor; if (b && !/rgba\(0, 0, 0, 0\)|transparent/.test(b)) return kLumG(b); n = n.parentElement; } } catch (e) {}
+  return document.body.classList.contains("ui2-light") ? 0.95 : 0.06; }
+function gridOpts() { const g = (prefs && prefs.gridl) || "both"; let bgL = null; try { bgL = kLumG(kChartBg()); } catch (e) {} if (bgL == null) bgL = kChartBgLum(); const light = bgL > 0.5;
+  let gc = (prefs && prefs.cs && prefs.cs.gridc) || "#ffffff"; const gl = kLumG(gc); if (gl == null || Math.abs(gl - bgL) < 0.35) gc = light ? "#14120e" : "#ffffff";
+  const raw = prefs && prefs.gridA != null ? prefs.gridA : light ? 8 : 5, a = raw <= 0 ? 0 : Math.max(light ? 0.06 : 0.035, Math.min(30, raw) / 100), c = _rgba(gc, a);
   return { vertLines: { visible: g === "both" || g === "vert", color: c }, horzLines: { visible: g === "both" || g === "horz", color: c } }; }
 function gridApply() { panes.forEach((p) => { try { p.chart.applyOptions({ grid: gridOpts() }); } catch (e) {} }); if ($("cs-grid")) { $("cs-grid").value = prefs.gridl || "both"; $("cs-grida").value = prefs.gridA != null ? prefs.gridA : 4; } }
 $("cs-grid") && ($("cs-grid").onchange = () => { prefs.gridl = $("cs-grid").value; gridApply(); savePrefs(); });
@@ -4923,3 +4932,19 @@ window.releaseTour = function (host, done) {
 };
 if (new URLSearchParams(location.search).has("tour10")) setTimeout(() => releaseTour(null, () => {}), 1500);   // KING_TOUR10 test link: ?tour10 (Settings version)
 if (new URLSearchParams(location.search).has("tour10f")) setTimeout(() => { const h = document.createElement("div"); document.body.appendChild(h); releaseTour(h, () => h.remove()); }, 1500);   // KING_TOURORDER test: ?tour10f = the intro version (stops → car)
+
+/* KING_PREFSYNC (King, Nov 28: "make sure data and settings are synced between browser and app for everybody"):
+   settings, trades, sessions and journal already live in the account (Supabase). What was missing: a device that stayed open kept its old copy
+   and could write it back over changes made on the other device. Now every time KAIROS comes back to the front it checks the account copy,
+   and if another device saved something newer it pulls it in and repaints (no reload, nothing lost). */
+(() => { let busy = false, lastChk = 0;
+  async function pull() { if (DEMO || !user || busy || Date.now() - lastChk < 4000) return; busy = true; lastChk = Date.now();
+    try { const { data } = await sb.from("prefs").select("updated_at").maybeSingle(); if (!data || !data.updated_at || !prefsAt || data.updated_at <= prefsAt) return;
+      await loadPrefs();
+      for (const f of [() => applyTheme(prefs.theme), () => ui2Apply(), () => csApplyAll(), () => gridApply(), () => fillSettings(), () => window.kLang && kLang.apply()]) { try { f(); } catch (e) {} }
+      try { toast("Settings updated from your other device"); } catch (e) {}
+    } catch (e) {} finally { busy = false; } }
+  window.kPrefsPull = pull;
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pull(); });
+  window.addEventListener("focus", pull); setInterval(() => { if (document.visibilityState === "visible") pull(); }, 60000);
+})();
