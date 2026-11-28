@@ -96,7 +96,7 @@ body.ui2.at-terminal #atfx i{display:none}
 @keyframes atBlink{50%{opacity:0}}
 
 /* ---------- Luxury ---------- */
-body.ui2.at-luxury :is(h1,h2,h3,h4,.vh,.seth,.kword,#st-kpi b,.jw header b){font-family:"Cormorant Garamond",Georgia,serif!important;font-weight:600!important;letter-spacing:.04em}
+body.ui2.at-luxury :is(h1,h2,h3,.vh,.seth,.kword){font-family:"Cormorant Garamond",Georgia,serif!important;font-weight:600!important;letter-spacing:.04em;font-size:max(1.15em,22px)}
 body.ui2.at-luxury :is(.vh,.seth){font-size:1.7em!important;letter-spacing:.06em}
 body.ui2.at-luxury .kword{letter-spacing:.42em!important;color:#c9a45c!important}
 body.ui2.at-luxury .rlogo .kmark{background:linear-gradient(135deg,#e6c98a,#9b7a3c)!important;color:#0b0a08!important}
@@ -175,7 +175,7 @@ body.ui2.at-rainbow #navline{background:var(--ink)!important}
 /* numbers + titles follow each style's type */
 body.ui2.at-blocky,body.ui2.at-pixel,body.ui2.at-bit8{--serif:"Pixelify Sans",system-ui,sans-serif}
 body.ui2.at-terminal{--serif:"VT323",ui-monospace,monospace}
-body.ui2.at-luxury{--serif:"Cormorant Garamond",Georgia,serif}
+/* KING_LUXREAD (King, Nov 28: luxury font unreadable and tiny): Cormorant only on big headings; numbers + text keep the readable fonts */
 body.ui2.at-aero{--serif:"Nunito","Segoe UI",sans-serif}
 body.ui2.at-d3,body.ui2.at-anim{--serif:"Inter",system-ui,sans-serif}
 body.ui2.at-blocky :is(.card,.glass,.setc,.jw,.dlg,.menu,#st-kpi>div,#ctx,.toast,#qmtip,#rhtip,.tip,.ddm,.lblpop,.cspop,.csbox,#review,.botpop,.fbpop,.tplpop) :is(h3,h4,header b,.atlbl){color:#2a2a2a!important}
@@ -224,3 +224,8 @@ body.ui2.at-d3 :is(button.buy,#pbuy){color:#fff!important;text-shadow:0 1px 1px 
 body.ui2.at-d3 :is(button.sell,#psell){color:#fff!important;border-color:#8f1f2a!important;background:radial-gradient(120% 90% at 50% 0%,#f0616d,#d6404e 55%,#c22f3e)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 4px 0 #8f1f2a,0 8px 12px -2px rgba(214,64,78,.45)!important}
 body.ui2 :is(#ctx,.menu,.ddm) :is(.mi,.mh){color:var(--txt)}body.ui2 :is(#ctx,.menu,.ddm) .mh{color:var(--mut)}
 body.ui2 :is(.dlg,.askbox,#qmtip,#rhtip,.tip,.lblpop,.cspop,.csbox){color:var(--txt)}
+
+/* KING_LUXREAD: nothing in Luxury below 13px, a touch more contrast on secondary text */
+body.ui2.at-luxury{--mut:#b9ad92!important}
+body.ui2.at-luxury :is(.muted,small,.small,label,.tiny){color:#b9ad92}
+body.ui2.at-luxury .tiny{font-size:max(12.5px,1em)}
