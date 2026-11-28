@@ -8,16 +8,19 @@ const ch = process.argv[2] === "live" ? "live" : "test", release = process.argv.
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "package.json"), "utf8"));
 const d = new Date(), stamp = String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0") + String(d.getHours()).padStart(2, "0") + String(d.getMinutes()).padStart(2, "0");
 const C = ch === "test"
-  ? { home: "https://test.kairos.meyerlabs.dev/", appId: "com.kairos.os.test", name: "KAIROS OS TEST", repo: "Kairos-test", version: "0.99." + stamp }
-  : { home: process.env.KAIROS_LIVE_HOME || "https://meyerjos004.github.io/rewind/", appId: "com.kairos.os", name: "KAIROS OS Beta", repo: "rewind", version: pkg.version };
+  ? { home: "https://test.kairos.meyerlabs.dev/", appId: "com.kairos.os.test", name: "KAIROS OS TEST", slug: "kairos-os-test", repo: "Kairos-test", version: "0.99." + stamp }
+  : { home: process.env.KAIROS_LIVE_HOME || "https://meyerjos004.github.io/rewind/", appId: "com.kairos.os", name: "KAIROS OS Beta", slug: "kairos-os", repo: "rewind", version: pkg.version };
 // KING_APPICON (King, Nov 28): TEST app = the red K, Live app = the new black K
 fs.copyFileSync(path.join(__dirname, "..", ch === "test" ? "icon-512.png" : "brand/k-icon-512.png"), path.join(__dirname, "build", "icon.png"));
+// KING_INSTALLER (King, Nov 28: "the installer shouldn't be what runs the app"): a real setup wizard (choose folder, desktop + Start menu
+// shortcuts, "Run KAIROS" box at the end), the channel's own install folder (TEST never overwrites Live), and the K icon on the installer too.
+fs.copyFileSync(path.join(__dirname, "build", ch === "test" ? "icon-test.ico" : "icon-live.ico"), path.join(__dirname, "build", "icon.ico"));
 fs.writeFileSync(path.join(__dirname, "channel.json"), JSON.stringify({ channel: ch, home: C.home, built: d.toISOString() }, null, 1));
 execSync("node copy-web.js", { cwd: __dirname, stdio: "inherit" });
 const bin = path.join(__dirname, "node_modules", ".bin", process.platform === "win32" ? "electron-builder.cmd" : "electron-builder");
 const args = ["--win", "--x64", "--publish", release ? "always" : "never",
   `-c.appId=${C.appId}`, `-c.productName="${C.name}"`, `-c.extraMetadata.version=${C.version}`, `-c.extraMetadata.productName="${C.name}"`,
   `-c.win.artifactName=${C.name.replace(/ /g, "-")}-Setup-\${version}.\${ext}`, `-c.nsis.shortcutName="${C.name}"`, `-c.nsis.uninstallDisplayName="${C.name}"`,
-  `-c.publish.provider=github`, `-c.publish.owner=meyerjos004`, `-c.publish.repo=${C.repo}`, `-c.publish.releaseType=release`];
+  `-c.extraMetadata.name=${C.slug}`, `-c.publish.provider=github`, `-c.publish.owner=meyerjos004`, `-c.publish.repo=${C.repo}`, `-c.publish.releaseType=release`];
 console.log("building", ch, C.version, release ? "(publishing to " + C.repo + ")" : "(local only)");
 execSync(`"${bin}" ${args.join(" ")}`, { cwd: __dirname, stdio: "inherit", shell: true });
