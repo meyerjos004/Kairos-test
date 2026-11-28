@@ -893,4 +893,6 @@ check("Nov 28: direct messages in Friends chat", "window.kDM" in _f3 and 'to_use
 check("Nov 28b: position colors follow the theme", "KING_POSTHEME" in _src and "const zCols" in _src)
 check("Nov 28b: Luxury text readable", "KING_LUXREAD" in open(ROOT + "/ui2-themes.css").read())
 check("Nov 28b: coming back to Trade restores candles", "KING_CHARTGUARD" in _src and "setTimeout(kChartGuard" in _src)
+check("Nov 28c: chats sidebar + practice DMs with placeholder friends", "KING_DMSIDE" in _f3 and "kDM.isLocal" in _src and ".dmside" in _kf)
+check("Nov 28c: setup swatches + theme picker survive style themes", "KING_SETUPSWATCH" in _kf and "#setupw .at-host" in open(ROOT + "/ui2-themes.css").read())
 print("PASS %d  FAIL %d" % (len(OK), len(FAIL))); print("\n".join("FAIL " + f for f in FAIL))

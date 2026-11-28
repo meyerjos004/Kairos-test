@@ -1,3 +1,4 @@
+/* KING_SETUPTHEMES2 (Nov 28): the theme picker looks the same in setup as in Settings */
 /* KING_APPTHEMES (Nov 22): app themes from Settings. Colors come from inline vars (app.js appTheme); this file adds each style's shape, type and motion.
    Only active when no specialty chart skin is on (body.apptheme). */
 @font-face{font-family:"Press Start 2P";src:url(assets/fonts/press-start-2p-latin-400-normal.woff2) format("woff2");font-display:swap}
@@ -12,25 +13,25 @@
 @font-face{font-family:"Nunito";font-weight:800 900;src:url(assets/fonts/nunito-latin-800-normal.woff2) format("woff2");font-display:swap}
 
 /* ---------- Settings picker ---------- */
-#s-themes{display:block!important}
-#s-themes .atgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px}
-#s-themes .atc{display:flex;align-items:center;gap:10px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--txt);cursor:pointer;transition:border-color .2s,transform .2s}
-#s-themes .atc:hover{transform:translateY(-1px);border-color:var(--edge)}
-#s-themes .atc.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
-#s-themes .atc span{display:flex;flex-direction:column;line-height:1.2}#s-themes .atc b{font-size:13px;font-weight:600}#s-themes .atc em{font-style:normal;font-size:11px;color:var(--mut)}
-#s-themes .atsw{display:flex;flex:none;width:34px;height:34px;border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}#s-themes .atsw b{flex:1}
-#s-themes .atlbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:14px 0 8px}
-#s-themes .atrb{display:flex;flex-wrap:wrap;gap:10px}
-#s-themes .atdot{display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;color:var(--mut);font-size:11px;cursor:pointer;padding:0}
-#s-themes .atdot i{width:34px;height:34px;border-radius:50%;background:hsl(var(--h) 75% 52%);box-shadow:0 0 0 2px var(--bg),0 0 0 3px transparent;transition:transform .2s,box-shadow .2s}
-#s-themes .atdot:hover i{transform:scale(1.08)}#s-themes .atdot.on i{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}#s-themes .atdot.on{color:var(--txt)}
-#s-themes .atsub{padding:2px 0 4px;animation:kmUp .35s cubic-bezier(.22,1,.36,1) backwards}
-#s-themes .atsh{display:flex;flex-wrap:wrap;gap:8px}
-#s-themes .atsh button{display:flex;align-items:center;gap:7px;padding:6px 11px 6px 6px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--txt);font-size:12px;cursor:pointer}
-#s-themes .atsh button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
-#s-themes .atsh i{position:relative;width:22px;height:22px;border-radius:50%;overflow:hidden}#s-themes .atsh i b{position:absolute;right:0;bottom:0;width:11px;height:11px}
-#s-themes .atvib{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mut);max-width:420px}#s-themes .atvib input{flex:1;accent-color:var(--ink)}
-#s-themes .atnote{margin-bottom:10px}
+:is(#s-themes,#setupw .at-host){display:block!important}
+:is(#s-themes,#setupw .at-host) .atgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px}
+:is(#s-themes,#setupw .at-host) .atc{display:flex;align-items:center;gap:10px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--txt);cursor:pointer;transition:border-color .2s,transform .2s}
+:is(#s-themes,#setupw .at-host) .atc:hover{transform:translateY(-1px);border-color:var(--edge)}
+:is(#s-themes,#setupw .at-host) .atc.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+:is(#s-themes,#setupw .at-host) .atc span{display:flex;flex-direction:column;line-height:1.2}:is(#s-themes,#setupw .at-host) .atc b{font-size:13px;font-weight:600}:is(#s-themes,#setupw .at-host) .atc em{font-style:normal;font-size:11px;color:var(--mut)}
+:is(#s-themes,#setupw .at-host) .atsw{display:flex;flex:none;width:34px;height:34px;border-radius:8px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}:is(#s-themes,#setupw .at-host) .atsw b{flex:1}
+:is(#s-themes,#setupw .at-host) .atlbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:14px 0 8px}
+:is(#s-themes,#setupw .at-host) .atrb{display:flex;flex-wrap:wrap;gap:10px}
+:is(#s-themes,#setupw .at-host) .atdot{display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;color:var(--mut);font-size:11px;cursor:pointer;padding:0}
+:is(#s-themes,#setupw .at-host) .atdot i{width:34px;height:34px;border-radius:50%;background:hsl(var(--h) 75% 52%);box-shadow:0 0 0 2px var(--bg),0 0 0 3px transparent;transition:transform .2s,box-shadow .2s}
+:is(#s-themes,#setupw .at-host) .atdot:hover i{transform:scale(1.08)}:is(#s-themes,#setupw .at-host) .atdot.on i{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}:is(#s-themes,#setupw .at-host) .atdot.on{color:var(--txt)}
+:is(#s-themes,#setupw .at-host) .atsub{padding:2px 0 4px;animation:kmUp .35s cubic-bezier(.22,1,.36,1) backwards}
+:is(#s-themes,#setupw .at-host) .atsh{display:flex;flex-wrap:wrap;gap:8px}
+:is(#s-themes,#setupw .at-host) .atsh button{display:flex;align-items:center;gap:7px;padding:6px 11px 6px 6px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--txt);font-size:12px;cursor:pointer}
+:is(#s-themes,#setupw .at-host) .atsh button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+:is(#s-themes,#setupw .at-host) .atsh i{position:relative;width:22px;height:22px;border-radius:50%;overflow:hidden}:is(#s-themes,#setupw .at-host) .atsh i b{position:absolute;right:0;bottom:0;width:11px;height:11px}
+:is(#s-themes,#setupw .at-host) .atvib{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mut);max-width:420px}:is(#s-themes,#setupw .at-host) .atvib input{flex:1;accent-color:var(--ink)}
+:is(#s-themes,#setupw .at-host) .atnote{margin-bottom:10px}
 
 /* ---------- shared: swap the logo for Original KAIROS ---------- */
 #atfx{display:none}
@@ -179,7 +180,7 @@ body.ui2.at-terminal{--serif:"VT323",ui-monospace,monospace}
 body.ui2.at-aero{--serif:"Nunito","Segoe UI",sans-serif}
 body.ui2.at-d3,body.ui2.at-anim{--serif:"Inter",system-ui,sans-serif}
 body.ui2.at-blocky :is(.card,.glass,.setc,.jw,.dlg,.menu,#st-kpi>div,#ctx,.toast,#qmtip,#rhtip,.tip,.ddm,.lblpop,.cspop,.csbox,#review,.botpop,.fbpop,.tplpop) :is(h3,h4,header b,.atlbl){color:#2a2a2a!important}
-body.ui2.at-blocky #s-themes .atc{background:#8b8b8b;color:#fff;border-radius:0}
+body.ui2.at-blocky :is(#s-themes,#setupw .at-host) .atc{background:#8b8b8b;color:#fff;border-radius:0}
 body.ui2.at-d3 #app,body.ui2.at-d3 .main{background:transparent!important}
 /* ---------- Animated: the site is alive (KING_ALIVE) ---------- */
 @keyframes atIdle{0%,100%{transform:translate3d(0,0,0) rotate(0)}25%{transform:translate3d(0,-1.5px,0) rotate(-.08deg)}75%{transform:translate3d(0,1px,0) rotate(.08deg)}}
@@ -211,10 +212,10 @@ body.ui2.at-blocky header.top :is(#skipny,#skipasia){color:#fff!important}
 body.ui2.at-bit8 .rail :is(button,.ri){color:#fcfcfc!important}
 body.ui2.at-luxury :is(button.primary,.kmark){color:#0b0a08!important}
 body.ui2.at-aero .status{color:#0c5a2a!important}
-#s-themes .atmode{display:flex;align-items:center;gap:12px;margin-top:12px}
-#s-themes .atmode .seg{display:inline-flex;border:1px solid var(--edge);border-radius:10px;overflow:hidden}
-#s-themes .atmode .seg button{padding:7px 14px;border:0;background:transparent;color:var(--mut);cursor:pointer;font-size:12.5px;border-radius:0}
-#s-themes .atmode .seg button.on{background:var(--ink);color:var(--inktxt)}
+:is(#s-themes,#setupw .at-host) .atmode{display:flex;align-items:center;gap:12px;margin-top:12px}
+:is(#s-themes,#setupw .at-host) .atmode .seg{display:inline-flex;border:1px solid var(--edge);border-radius:10px;overflow:hidden}
+:is(#s-themes,#setupw .at-host) .atmode .seg button{padding:7px 14px;border:0;background:transparent;color:var(--mut);cursor:pointer;font-size:12.5px;border-radius:0}
+:is(#s-themes,#setupw .at-host) .atmode .seg button.on{background:var(--ink);color:var(--inktxt)}
 /* KING_CONTRAST2: notifications + pop-ups readable in every theme */
 html body.ui2 #toast#toast#toast.toast{background:var(--ink)!important;background-image:none!important;color:var(--inktxt)!important;border-color:transparent!important;text-shadow:none!important}
 html body.ui2 #toast#toast.toast *{color:inherit!important}

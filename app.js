@@ -2540,7 +2540,8 @@ async function addSg() { const b = $("sg-text").value.trim(); if (b.length < 3) 
 function chatRow(m) { const mine = me && m.user_id === me.user_id, uid = m.user_id;   // KING_FRIENDS2: avatar merged with the bubble; avatar + name open the person menu (click or right-click)
   return `<div class="cm ${mine ? "mine" : ""}" data-uid="${esc(uid || "")}">${avatarHtml(uid, 30, "cav")}<div class="cbx"><div class="cmh"><span class="cn" data-pm="${esc(uid || "")}">${who(uid, "trader")}</span><span class="ct">${new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${m.body ? `<span class="cb">${esc(m.body)}</span>` : ""}${attHtml(m.att)}</div></div>`; }
 async function initChat() { let list = [];
-  if (DEMO) list = mem.msgs || (mem.msgs = [{ id: 1, user_id: "b", body: "who's backtesting tonight", created_at: new Date(Date.now() - 6e5).toISOString() }]);
+  if (window.kDM && kDM.to && kDM.isLocal(kDM.to)) list = kDM.localList(kDM.to);   // KING_DMSIDE: practice chats with placeholder friends stay on this device
+  else if (DEMO) list = mem.msgs || (mem.msgs = [{ id: 1, user_id: "b", body: "who's backtesting tonight", created_at: new Date(Date.now() - 6e5).toISOString() }]);
   else { const to = window.kDM && kDM.to, myid = me && me.user_id;   // KING_DM (King, Nov 28): pick Everyone or one friend above the chat
     let q = sb.from("messages").select("id,cid,user_id,body,att,created_at").order("created_at", { ascending: false }).limit(150);
     q = to ? q.eq("room", "dm").or(`and(user_id.eq.${myid},to_user.eq.${to}),and(user_id.eq.${to},to_user.eq.${myid})`) : q.eq("room", "lobby");
@@ -2633,7 +2634,8 @@ async function micToggle() { const btn = $("chat-mic");
 async function sendChat() { const b = $("chat-in").value.trim().slice(0, 2000), att = chatPending.filter((a) => a.path || a.demo); if (!b && !att.length) return; if (chatPending.some((a) => a.busy)) return toast("Still uploading…");
   $("chat-in").value = ""; chatPending = []; drawPending();
   const m = { cid: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()), user_id: DEMO ? "demo" : me && me.user_id, body: b, att: att.length ? att.map(({ path, name, type, size, dur, demo, peaks, text }) => ({ path, name, type, size, dur, demo, peaks, text })) : null, created_at: new Date().toISOString() };
-  addChat(m); if (DEMO) { mem.msgs.push(m); return; }
+  addChat(m); if (window.kDM && kDM.to && kDM.isLocal(kDM.to)) { kDM.localSend(kDM.to, m); return; }   // KING_DMSIDE
+  if (DEMO) { mem.msgs.push(m); return; }
   const to = window.kDM && kDM.to;   // KING_DM: a direct message is saved privately (only you two can read it) and never broadcast to the room
   if (to) { sb.from("messages").insert({ room: "dm", to_user: to, body: b, cid: m.cid, att: m.att }).then(({ error }) => { if (error) toast("Couldn't send: " + error.message); }); return; }
   chatSub && chatSub.send({ type: "broadcast", event: "msg", payload: m });
@@ -4304,7 +4306,7 @@ function setupWizard(force) { if (document.getElementById("setupw")) return; if 
   const body = () => { const s = SETUP_STEPS[i]; let h = "";
     if (i === 0) h = `<p class="small muted">Pick your candles. You can fine-tune them later in chart settings.</p><div class="sw-grid">${CC.map(([u, d, n]) => `<button class="sw-opt ${prefs.up === u && prefs.dn === d ? "on" : ""}" data-cc="${u}|${d}"><span class="sw-c"><i style="background:${u}"></i><i style="background:${d}"></i><i style="background:${u}"></i></span>${n}</button>`).join("")}</div>
       <div class="row"><label>Up <input type="color" id="sw-up" value="${prefs.up || "#2bd4a0"}"></label><label>Down <input type="color" id="sw-dn" value="${prefs.dn || "#ff4d5e"}"></label></div>`;
-    if (i === 1) h = `<p class="small muted">The default color for new drawings (lines, boxes, fibs).</p><div class="sw-grid">${TC.map((c) => `<button class="sw-dot ${prefs.toolCol === c ? "on" : ""}" data-tc="${c}" style="background:${c}"></button>`).join("")}</div>`;
+    if (i === 1) h = `<p class="small muted">The default color for new drawings (lines, boxes, fibs).</p><div class="sw-grid">${TC.map((c) => `<button class="sw-dot ${prefs.toolCol === c ? "on" : ""}" data-tc="${c}" style="--c:${c};background:${c}" aria-label="Tool color ${c}"></button>`).join("")}</div>`;
     if (i === 2) h = `<p class="small muted">Tap the tools you use most. They sit on the floating favorites bar.</p><div class="sw-chips">${favAll.map(([t, n]) => `<button class="sw-chip ${(prefs.favs || []).includes(t) ? "on" : ""}" data-fv="${t}">${esc(n)}</button>`).join("")}</div>
       <label class="ck"><input type="checkbox" id="sw-favshow" ${prefs.favShow !== false ? "checked" : ""}> Show the favorites bar</label>`;
     if (i === 3) h = `<p class="small muted">How many charts, and how they're arranged. 45 layouts live in the layout menu.</p><div class="sw-grid">${[["g1x1", "1 chart"], ["g2x1", "2 side by side"], ["g1x2", "2 stacked"], ["L3", "1 big + 2"], ["g2x2", "4 grid"], ["g3x2", "6 grid"]].map(([k, n]) => `<button class="sw-opt ${prefs.layout === k ? "on" : ""}" data-ly="${k}">${layIcon(k)}<span>${n}</span></button>`).join("")}</div>`;

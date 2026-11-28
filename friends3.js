@@ -136,15 +136,29 @@
       if ((a === "duel" || a === "inv") && isPH(uid)) return phToast(); if (a === "dm") { try { view("friends"); } catch (x) {} kDM.open(uid); return; } if (a === "duel") duelNew(uid); else if (a === "inv") inviteMenu($("fr-invite"), uid); else if (a === "rs") replaySess(b.dataset.rs); }; };
 
   /* ---------- KING_DM (King, Nov 28): message one person. A row of people above the chat: Everyone (the group) or a friend (private). ---------- */
+  window.kIsPH = isPH;
+  const DMK = "kz-dm-local";   // placeholder friends (TEST) and the demo: DMs live on this device only, as practice chats
+  const dmLocal = () => { try { return JSON.parse(localStorage.getItem(DMK) || "{}"); } catch (e) { return {}; } };
   window.kDM = { to: null, un: {},
+    isLocal(uid) { return !!uid && (isPH(uid) || (typeof DEMO !== "undefined" && DEMO)); },
+    localList(uid) { return (dmLocal()[uid] || []).slice(-200); },
+    localSend(uid, m) { const all = dmLocal(); (all[uid] = all[uid] || []).push(m); try { localStorage.setItem(DMK, JSON.stringify(all)); } catch (e) {}
+      if (isPH(uid) || uid === "b") setTimeout(() => { const r = { cid: "ph" + Date.now(), user_id: uid, body: "Practice chat: " + (names && names[uid] ? names[uid] : "this friend") + " is a placeholder on TEST, so this stays on your device. Real friends get your messages for real.", created_at: new Date().toISOString() };
+        const a2 = dmLocal(); (a2[uid] = a2[uid] || []).push(r); try { localStorage.setItem(DMK, JSON.stringify(a2)); } catch (e) {} if (kDM.to === uid) addChat(r); else kDM.unread(uid); }, 1100); },
     unread(k) { this.un[k] = 1; this.bar(); },
     open(uid) { this.to = uid || null; delete this.un[uid || "all"]; this.bar(); try { if (typeof chatTab === "function") chatTab("chat"); } catch (e) {} initChat(); },
-    bar() { const chat = $("chat"); if (!chat) return; let el = $("dm-bar"); if (!el) { el = document.createElement("div"); el.id = "dm-bar"; el.className = "dmbar"; el.setAttribute("role", "tablist"); chat.parentNode.insertBefore(el, chat);
-        el.onclick = (e) => { const b = e.target.closest("[data-dm]"); if (b) kDM.open(b.dataset.dm || null); }; }
-      const ids = (typeof friendIds === "function" ? friendIds() : []).filter((id) => id !== myId());
-      el.innerHTML = `<button data-dm="" role="tab" aria-selected="${!this.to}" class="${!this.to ? "on" : ""}">${IC('<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M15 14c3 0 6 1.5 6 4"/>')}<span>Everyone</span>${this.un.all ? "<i class=\"dmdot\"></i>" : ""}</button>`
-        + ids.map((id) => `<button data-dm="${esc(id)}" role="tab" aria-selected="${this.to === id}" class="${this.to === id ? "on" : ""}">${avatarHtml(id, 22)}<span>${who(id, "friend")}</span>${this.un[id] ? '<i class="dmdot"></i>' : ""}</button>`).join("");
-      const inp = $("chat-in"); if (inp) inp.placeholder = this.to ? "Message " + (names && names[this.to] ? names[this.to] : "your friend") + " (only you two see this)" : "Message everyone"; } };
+    /* KING_DMSIDE (King, Nov 28: "there should be a sidebar to select chats"): a column of chats beside the messages. Narrow (the rail):
+       avatars with a dot for unread. Wide (the Chat page): avatar + name + status. The header shows who you're talking to. */
+    bar() { const chat = $("chat"); if (!chat) return; let side = $("dm-bar");
+      if (!side) { const body = document.createElement("div"); body.className = "fchbody"; chat.parentNode.insertBefore(body, chat); side = document.createElement("nav"); side.id = "dm-bar"; side.className = "dmside"; side.setAttribute("aria-label", "Chats"); body.appendChild(side); body.appendChild(chat);
+        side.onclick = (e) => { const b = e.target.closest("[data-dm]"); if (b) kDM.open(b.dataset.dm || null); };
+        const fc = chat.closest(".fchat"); if (fc && window.ResizeObserver) new ResizeObserver(() => fc.classList.toggle("dmwide", fc.clientWidth > 520)).observe(fc); }
+      const ids = (typeof friendIds === "function" ? friendIds() : []).filter((id) => id !== myId()).sort((a, b) => (statusOf(a)[0] === "off") - (statusOf(b)[0] === "off"));
+      const row = (id, inner, label, on, dot) => `<button data-dm="${esc(id)}" class="${on ? "on" : ""}" aria-current="${on}" title="${esc(label)}">${inner}<span class="dmn">${esc(label)}</span>${dot ? '<i class="dmdot"></i>' : ""}</button>`;
+      side.innerHTML = row("", `<span class="dmall">${IC('<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M15 14c3 0 6 1.5 6 4"/>')}</span>`, "Everyone", !this.to, this.un.all)
+        + ids.map((id) => row(id, avatarHtml(id, 32), (names && names[id]) || "Friend", this.to === id, this.un[id])).join("");
+      const t = document.querySelector(".fch-title"); if (t) t.textContent = this.to ? ((names && names[this.to]) || "Friend") : "Chat";
+      const inp = $("chat-in"); if (inp) inp.placeholder = this.to ? "Message " + ((names && names[this.to]) || "your friend") + (this.isLocal(this.to) ? " (practice chat)" : " (only you two see this)") : "Message the group…"; } };
 
   /* ---------- invite: to my session, or pick dates ---------- */
   window.inviteMenu = function (btn, pre) { if (phone()) return toast("Invites are on the computer version");
