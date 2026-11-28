@@ -3,7 +3,8 @@
    Settings → General → Language picks English or Svenska; ?lang=sv / ?lang=en work too (used by the side-by-side preview). */
 (function () {
   const qs = new URLSearchParams(location.search), qLang = qs.get("lang");
-  const want = () => qLang || (window.prefs && prefs.lang) || "en";
+  const hasP = () => typeof prefs !== "undefined" && prefs;   // KING_SWEDISH2 (Nov 28): prefs is a top-level let in app.js, so it is NOT window.prefs; that is why the setting did nothing
+  const want = () => qLang || (hasP() && prefs.lang) || "en";
   const SKIP = "script,style,textarea,input,code,pre,[contenteditable],.nfx,.cn,.podn,.frpt b,.sch b,.cb,.nbody,.noteorig,.jn-body,.ntext,.fpcap,.vntx p,.knoic,.ktxed,.lk .tiny#lk-info";
   let D = null, on = false, obs = null; const orig = new WeakMap(), oAttr = new WeakMap();
   const num = (s) => s.replace(/[-+−]?\$?\d[\d,]*(?:\.\d+)?%?/g, "#");
@@ -19,7 +20,7 @@
   async function apply() { const sv = want() === "sv"; document.documentElement.lang = sv ? "sv" : "en";
     if (sv) { await load(); on = true; walk(document.body); if (!obs) { obs = new MutationObserver((ms) => { if (!on) return; for (const m of ms) { if (m.type === "characterData") node(m.target); else if (m.type === "attributes") attrs(m.target); else m.addedNodes.forEach(walk); } }); obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "title", "aria-label", "data-tip"] }); } }
     else if (on) { on = false; location.reload(); } }
-  window.kLang = { apply, set: (l) => { if (window.prefs) { prefs.lang = l; try { savePrefs(); } catch (e) {} } apply(); }, t: (s) => (on && tr(s)) || s };
+  window.kLang = { apply, set: (l) => { if (hasP()) { prefs.lang = l; try { savePrefs(); } catch (e) {} } apply(); }, t: (s) => (on && tr(s)) || s };
   if (document.readyState === "loading") addEventListener("DOMContentLoaded", () => setTimeout(apply, 50)); else setTimeout(apply, 50);
   // toasts are often set before the observer sees them: route them through the dictionary too
   const wrapToast = () => { if (typeof window.toast !== "function" || window.toast.__k) return; const t0 = window.toast; window.toast = function (m, ...a) { return t0.call(this, typeof m === "string" ? kLang.t(m) : m, ...a); }; window.toast.__k = 1; };

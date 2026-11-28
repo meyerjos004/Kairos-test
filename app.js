@@ -473,7 +473,7 @@ function indMenu(re) { if (re !== true && ctxJust === "ind") { ctxJust = null; r
   { t: ck(I.smt2) + "Double SMT (two divergences in a row)", f: () => { I.smt2 = !I.smt2; if (I.smt2 && !smtOn()) smtCfg()["5m"] = true; savePrefs(); if (B["1m"].bars.length) loadOthers().then(repaintAll); } },
   { h: "Models" },
   { t: ck(I.manip) + "Manipulation (sweep, then a close back inside)", f: flip("manip") },
-  { t: ck(I.amd) + "AMD (Asia accumulation, manipulation, distribution)", f: flip("amd") },
+  { t: ck(I.amd) + "AMD / Power of 3 (day, London and New York cycles)", f: flip("amd") },
   { h: "News" },
   { t: ck(I.econ !== false) + "News events (colored by impact)", f: () => { I.econ = I.econ === false; savePrefs(); repaintAll(); }, g: () => chkDlg("News events", "Colored by impact like a news calendar: red high, amber medium, yellow low. Times are New York.", [["high", "High impact (CPI, NFP, FOMC, ISM manufacturing)", (I.econLv || {}).high !== false], ["med", "Medium (weekly jobless claims, ISM services)", (I.econLv || {}).med !== false], ["low", "Low", !!(I.econLv || {}).low]], (v) => { I.econLv = v; }) },
   { h: "Higher-timeframe candles (PO3)" },
@@ -540,19 +540,27 @@ const CAP = 15000;
 let olderBusy = false, olderEnd = false;
 async function loadOlder(p) { if (olderBusy || olderEnd || !months || !months.size || !B["1m"].bars.length) return; olderBusy = true;
   try { const first = [...months].sort()[0]; if (first <= "2019-01") { olderEnd = true; return; } const add = [addM(first, -3), addM(first, -2), addM(first, -1)];
-    const views = panes.map((q) => { const r = q.chart.timeScale().getVisibleRange(); return r ? { q, r } : null; }).filter(Boolean);
+    const views = panes.map((q) => { const r = q.chart.timeScale().getVisibleRange(), lr = q.chart.timeScale().getVisibleLogicalRange(); return r ? { q, r, lr, n0: q.candles.length } : null; }).filter(Boolean);   // KING_LOADSMOOTH: remember the exact spot (logical), not just the times
     let got = 0; const tfs = ["1m"].concat(need15 ? ["15s"] : []);
     for (const tf of tfs) { const more = (await Promise.all(add.map((m) => loadMonth(inst.data, tf, m)))).flat().sort((a, b) => a.t - b.t), t0 = B[tf].bars.length ? B[tf].bars[0].t : Infinity, xs = more.filter((x) => x.t < t0); if (tf === "1m") got = xs.length; B[tf].bars = xs.concat(B[tf].bars); B[tf].i += xs.length;
       for (const k of Object.keys(X)) { const st = X[k][tf]; if (!st) continue; const mo = (await Promise.all(add.map((m) => loadMonth(INST[k].data, tf, m)))).flat().sort((a, b) => a.t - b.t), u0 = st.bars.length ? st.bars[0].t : Infinity, ys = mo.filter((x) => x.t < u0); st.bars = ys.concat(st.bars); st.i += ys.length; } }
     add.forEach((m) => months.add(m)); if (!got) { olderEnd = true; toast("That's the start of the data"); return; }
     for (const q of panes) q.cap = (q.cap || CAP) + Math.ceil(got / Math.max(1, paneSec(q.i) / 60)) + 50;
-    rebuildAll(); requestAnimationFrame(() => views.forEach(({ q, r }) => { try { q.chart.timeScale().setVisibleRange(r); } catch (e) {} }));
+    rebuildAll();
+    if (window.__kfillRedo) requestAnimationFrame(() => views.forEach(({ q, r }) => { try { q.chart.timeScale().setVisibleRange(r); } catch (e) {} }));
+    else views.forEach(({ q, lr, n0 }) => { const add = q.candles.length - n0; try { if (lr) q.chart.timeScale().setVisibleLogicalRange({ from: lr.from + add, to: lr.to + add }); } catch (e) {} kFadeNew(q, add); });
   } catch (e) {} finally { setTimeout(() => (olderBusy = false), 400); } }
+/* KING_LOADSMOOTH (King, Nov 28): older data loads 3 months at a time, the view never moves, and the new candles fade in instead of popping. */
+const N3 = (p) => Math.ceil(92 * 86400 * (5 / 7) * (23 / 24) / Math.max(15, paneSec(p.i)));
+function kFadeNew(p, n) { try { if (!n || n < 1) return; const host = p.el.querySelector(".chart"), ts = p.chart.timeScale(), w = host.clientWidth; let x1 = ts.logicalToCoordinate(n - 1);
+  if (x1 == null || x1 <= 0) return; x1 = Math.min(w, x1); const f = document.createElement("div"); f.className = "kfade"; f.style.width = (x1 + 4) + "px";
+  try { f.style.background = kChartBg(); } catch (e) { f.style.background = "var(--bg)"; } host.style.position = host.style.position || "relative"; host.appendChild(f);
+  requestAnimationFrame(() => requestAnimationFrame(() => f.classList.add("go"))); setTimeout(() => f.remove(), 700); } catch (e) {} }
 function moreHistory(p, r) { if (!p.loadingMore && p.full && p.full <= p.candles.length && r && r.from < 20) return loadOlder(p);
   if (p.loadingMore || !p.full || p.full <= p.candles.length || !r || r.from > 40) return; p.loadingMore = true;
   const i0 = Math.max(0, Math.floor(r.from)), t0 = p.candles[i0] && p.candles[i0].time, frac = r.from - i0, span = r.to - r.from, n0 = p.candles.length;
-  p.cap = (p.cap || CAP) + CAP; rebuildPane(p);
-  const add = p.candles.length - n0; if (t0 != null) try { p.chart.timeScale().setVisibleLogicalRange({ from: i0 + add + frac, to: i0 + add + frac + span }); } catch (e) {}
+  p.cap = (p.cap || CAP) + Math.max(CAP, N3(p)); rebuildPane(p);   // KING_LOADSMOOTH: 3 months of this timeframe at a time
+  const add = p.candles.length - n0; if (t0 != null) try { p.chart.timeScale().setVisibleLogicalRange({ from: i0 + add + frac, to: i0 + add + frac + span }); } catch (e) {} kFadeNew(p, add);
   setTimeout(() => { p.loadingMore = false; }, 250); }
 function watchScales() {
   for (const p of panes) { if (!p.candles.length) continue; const ref = p.candles[p.candles.length - 1].close, ts = p.chart.timeScale();
@@ -640,7 +648,7 @@ function studies() {
     const after = (k, f) => cs.slice(k + 1).some(f), seen = new Set();
     for (const [side, key] of [["h", "EQH"], ["l", "EQL"]]) { const xs = sw[side];
       for (let a1 = xs.length - 1; a1 > 0; a1--) for (let a2 = a1 - 1; a2 >= 0 && a1 - a2 <= 12; a2--) { if (xs[a1] - xs[a2] < 3) continue; const p1 = cs[xs[a1]][side], p2 = cs[xs[a2]][side]; if (Math.abs(p1 - p2) > tol) continue;
-        const lvl = side === "h" ? Math.max(p1, p2) : Math.min(p1, p2); if (after(xs[a1], (z) => (side === "h" ? z.h > lvl : z.l < lvl))) continue; const kk = key + Math.round(lvl); if (seen.has(kk) || out.levels.some((z) => z.label.startsWith(key + " ") && Math.abs(z.price - lvl) <= tol)) continue; seen.add(kk);
+        const lvl = side === "h" ? Math.max(p1, p2) : Math.min(p1, p2); if (after(xs[a1], (z) => (side === "h" ? z.h > lvl : z.l < lvl))) continue; if (cs.slice(xs[a2] + 1, xs[a1]).some((z) => (side === "h" ? z.h > lvl : z.l < lvl))) continue;   /* KING_EQCLEAN (King, Nov 28): only draws nothing has taken yet: no candle after OR between the two highs went through the level */ const kk = key + Math.round(lvl); if (seen.has(kk) || out.levels.some((z) => z.label.startsWith(key + " ") && Math.abs(z.price - lvl) <= tol)) continue; seen.add(kk);
         out.levels.push({ price: lvl, t0: cs[xs[a2]].t, label: key + " " + px2(lvl) + (Math.abs(p1 - p2) < 1e-9 ? " (exact)" : " (" + Math.round(Math.abs(p1 - p2) / (TICK || 0.25)) + (Math.round(Math.abs(p1 - p2) / (TICK || 0.25)) === 1 ? " tick)" : " ticks)")), col: "rgba(214,160,20,.95)" }); } } }
   if (false && I.data) {   // KING_INDFIX: data highs/lows removed (King, Nov 24): the high + low of a news candle (8:30, 10:00, 14:00 FOMC) that blew out the range. They act as draws until price trades through.
     const NEWS = ["08:30", "10:00", "14:00"], dl = [];
@@ -699,7 +707,27 @@ function studies() {
           break; } } }
     sw.sort((a, b) => a.t - b.t);
     if (I.manip) sw.forEach((z) => out.marks.push({ t: z.t, price: z.price, dir: z.dir, label: "Manipulation: swept " + z.nm + (z.side === "h" ? " high" : " low"), lvl: z.lvl }));
-    if (I.amd && asia) { const m0 = sw.find((z) => z.nm === "Asia" || z.nm === "London"); out.amd = { a: asia, m: m0 || null, d: m0 ? (bars[i].c - m0.lvl) * m0.dir > 0 : null }; } }
+    /* KING_AMD2 (King, Nov 28: "AMD needs to show more accurately and not only be for ASIA"): AMD / Power of 3 runs in cycles, not just Asia.
+       Each cycle: an accumulation range (A), then inside its window a sweep of one side that closes back inside within 15 min (M), then
+       distribution (D) only once price breaks the OTHER side of the range. A clean breakout with no close back inside is not AMD.
+       Cycles (NY time): Day = Asia 20:00-24:00 range, London 02:00-05:00 + NY window; London = 00:00-02:00 range, 02:00-05:00 window;
+       New York = 07:00-08:30 range, 08:30-11:00 window. Settings can turn each cycle off. */
+    if (I.amd) { const CY = I.amdCy || { day: true, lon: true, ny: true }, list = [];
+      const cyc = (key, nm, A, w0, w1) => { if (!A || !CY[key]) return; const k0 = bars.findIndex((x) => x.t > A.end); if (k0 < 0 || k0 > i) { list.push({ key, nm, a: A, m: null, d: null, st: "range" }); return; }
+        let m = null, d = null, st = "waiting";
+        for (let k = k0; k <= i; k++) { const x = bars[k], h = hm(x); if (h >= w1) { if (!m) st = "no sweep"; break; } if (h < w0) continue;
+          if (!m) { const up = x.h > A.hi, dn = x.l < A.lo; if (!up && !dn) continue; const side = up ? "h" : "l", lvl = up ? A.hi : A.lo; let back = -1;
+            for (let q = k; q <= Math.min(i, k + 15); q++) if (side === "h" ? bars[q].c < lvl : bars[q].c > lvl) { back = q; break; }
+            if (back < 0) { if (k + 15 <= i) { st = "breakout, no AMD"; break; } else { st = "watching"; break; } }
+            const ext = bars.slice(k, back + 1).reduce((v, z) => (side === "h" ? Math.max(v, z.h) : Math.min(v, z.l)), side === "h" ? -Infinity : Infinity);
+            m = { t: loc(bars[k].t), price: ext, dir: side === "h" ? -1 : 1, side }; k = back; continue; }
+          if (m.dir < 0 ? x.l < A.lo : x.h > A.hi) { d = { t: loc(x.t), price: m.dir < 0 ? A.lo : A.hi }; st = "distribution"; break; } }
+        if (m && !d && st === "waiting") st = "manipulated, waiting for distribution";
+        list.push({ key, nm, a: A, m, d, st }); };
+      cyc("day", "Day (Asia)", asia, "02:00", "11:00");
+      cyc("lon", "London", rng(today, "00:00", "02:00"), "02:00", "05:00");
+      cyc("ny", "New York", rng(today, "07:00", "08:30"), "08:30", "11:00");
+      out.amd = list; } }
   if (I.h4) { const cs = []; for (let k = Math.max(0, i - 3 * 1440); k <= i; k++) { const x = bars[k], bt = bucket(loc(x.t), 14400), c = cs[cs.length - 1];
       if (c && c.t === bt) { c.h = Math.max(c.h, x.h); c.l = Math.min(c.l, x.l); c.c = x.c; } else cs.push({ t: bt, o: x.o, h: x.h, l: x.l, c: x.c }); } out.h4 = cs.slice(-8); }
   // fix 9 + 11: the CURRENT candle of each chosen higher timeframe, drawn side by side on the right (PO3 view). Built only from bars up to the replay cursor.
@@ -766,7 +794,9 @@ const IMPACT = { high: "#e5484d", med: "#e0a100", low: "#d8c33a" };
 const SMT_TFS = [["1m", 60], ["5m", 300], ["15m", 900], ["1h", 3600], ["4h", 14400], ["1D", 86400]];
 const smtCfg = () => { const I = prefs.ind || (prefs.ind = {}); if (!I.smt) I.smt = { "1m": false, "5m": false, "15m": false, "1h": false, "4h": false, "1D": false }; return I.smt; };
 const smtOn = () => Object.values(smtCfg()).some(Boolean);
-const smtPartner = (s) => ((INST[s] || INST.NQ).data === "NQ" ? "ES" : "NQ");
+// KING_SMTPANE (King, Nov 28: SMT only showed on the MNQ chart): the partner is whichever loaded symbol trades the other index (MNQ for an MES chart),
+// not always the full-size name; MES looked for "NQ", which wasn't loaded, and found nothing.
+const smtPartner = (s) => { const d = (INST[s] || INST.NQ).data === "NQ" ? "ES" : "NQ"; const k = Object.keys(X).find((x) => INST[x] && INST[x].data === d && X[x]["1m"] && X[x]["1m"].bars.length); return k || d; };
 function smtAgg(S, sec, tEnd) { const b = S["1m"], N = sec >= 86400 ? 45 : 140, from = tEnd - N * sec * (sec >= 86400 ? 1.6 : 1.5); let lo = 0, hi = b.i;
   while (lo < hi) { const m = (lo + hi) >> 1; if (b.bars[m].t < from) lo = m + 1; else hi = m; }
   const out = []; let cur = null; for (let j = lo; j <= b.i; j++) { const x = b.bars[j], k = bucket(loc(x.t), sec); if (!cur || cur.time !== k) { cur = { time: k, h: x.h, l: x.l }; out.push(cur); } else { cur.h = Math.max(cur.h, x.h); cur.l = Math.min(cur.l, x.l); } }
@@ -783,7 +813,7 @@ function smtFind(tf, sec) { const P = X[smtPartner(sym)]; if (!P || B["1m"].i < 
   SMTC[sym + tf] = { key, out }; return out; }
 function paintSmt(p, g, W, H) { if (!smtOn()) return; const C = smtCfg();
   for (const [tf, sec] of SMT_TFS) { if (!C[tf] || sec < p.sec) continue;
-    const own = smtFind(tf, sec), seen = new Set(own.map((z) => z.f + z.t1 + ":" + z.t2)), other = (withSym(smtPartner(sym), () => smtFind(tf, sec)) || []).filter((z) => !seen.has(z.f + z.t1 + ":" + z.t2)).map((z) => ({ ...z, v1: z.pv1, v2: z.pv2 }));   // KING_SMTBOTH: the divergence shows on both charts of the pair, each in its own prices
+    const own = smtFind(tf, sec), seen = new Set(own.map((z) => z.f + z.t1 + ":" + z.t2)), other = (withSym(smtPartner(sym), () => smtFind(tf, sec)) || []).filter((z) => !seen.has(z.f + z.t1 + ":" + z.t2)).map((z) => ({ ...z, v1: z.pv1, v2: z.pv2 }));   // KING_SMTBOTH: the divergence shows on both charts of the pair, each in its own prices   // KING_SMTBOTH: the divergence shows on both charts of the pair, each in its own prices
     const all = own.concat(other); if (prefs.ind && prefs.ind.smt2) { for (const a of all) for (const b of all) if (a !== b && a.f === b.f && a.t2 === b.t1) {   // KING_SMT2: two divergences in a row = double SMT
         const x1 = xOf(p, a.t1), x2 = xOf(p, b.t2 + Math.max(0, sec - p.sec)), y1 = yOf(p, a.v1), y2 = yOf(p, b.v2); if (x1 == null || x2 == null || y1 == null || y2 == null) continue; const col = kCol(a.bear ? prefs.dn : prefs.up);
         g.save(); g.strokeStyle = col; g.lineWidth = 3; g.globalAlpha = 0.35; g.beginPath(); g.moveTo(x1, y1); g.lineTo(xOf(p, a.t2) ?? x1, yOf(p, a.v2) ?? y1); g.lineTo(x2, y2); g.stroke(); g.globalAlpha = 1; g.font = "700 11px Geist, sans-serif"; g.fillStyle = col; g.fillText("Double SMT " + tf, x2 + 6, y2 + (a.bear ? -6 : 14)); g.restore(); } }
@@ -820,11 +850,13 @@ function paintStudies(p, g, W, H) { const ps = paneSym(p); if (ps !== sym) retur
     g.fillStyle = c; g.beginPath(); const ty = m.dir > 0 ? y + 8 : y - 8; g.moveTo(x, ty + (m.dir > 0 ? -6 : 6)); g.lineTo(x - 6, ty + (m.dir > 0 ? 5 : -5)); g.lineTo(x + 6, ty + (m.dir > 0 ? 5 : -5)); g.closePath(); g.fill();
     if (yl != null) { g.strokeStyle = c; g.setLineDash([2, 3]); g.beginPath(); g.moveTo(x - 30, yl); g.lineTo(x + 30, yl); g.stroke(); g.setLineDash([]); }
     const tw = g.measureText(m.label).width; g.fillText(m.label, Math.min(LW - tw - 4, x + 8), m.dir > 0 ? y + 22 : y - 14); }
-  if (S.amd && S.amd.a) { const A = S.amd.a, x1 = xOf(p, A.t0), x2 = xOf(p, A.t1), yh = yOf(p, A.hi), yl = yOf(p, A.lo); if (x1 != null && x2 != null && yh != null && yl != null) { const c = kCol("rgba(110,120,140,.9)");
-      g.strokeStyle = c; g.setLineDash([4, 3]); g.strokeRect(x1, yh, x2 - x1, yl - yh); g.setLineDash([]); g.font = "700 12px Geist, sans-serif"; g.fillStyle = c; g.fillText("A", x1 + 4, yh - 5);
-      if (S.amd.m) { const mx = xOf(p, S.amd.m.t), my = yOf(p, S.amd.m.price); if (mx != null && my != null) { g.fillStyle = kCol(prefs.dn === undefined ? "#d33" : (S.amd.m.dir > 0 ? prefs.up : prefs.dn)); g.fillText("M", mx - 4, S.amd.m.dir > 0 ? my + 18 : my - 8); } }
-      if (S.amd.m && S.amd.d != null) { const lx = Math.min(LW - 60, (xOf(p, S.amd.m.t) || x2) + 40), ly = yOf(p, B["1m"].bars[B["1m"].i].c); if (ly != null) { g.fillStyle = kCol(S.amd.m.dir > 0 ? prefs.up : prefs.dn); g.fillText(S.amd.d ? "D (distribution under way)" : "D (waiting)", lx, ly - 10); } }
-      g.font = "500 10.5px Geist, sans-serif"; } }
+  if (Array.isArray(S.amd)) for (const Z of S.amd) { const A = Z.a, x1 = xOf(p, A.t0), x2 = xOf(p, A.t1), yh = yOf(p, A.hi), yl = yOf(p, A.lo); if (x1 == null || x2 == null || yh == null || yl == null) continue;   // KING_AMD2
+    const c = kCol("rgba(110,120,140,.9)"); g.save(); g.strokeStyle = c; g.setLineDash([4, 3]); g.strokeRect(x1, yh, x2 - x1, yl - yh); g.setLineDash([]); g.font = "700 12px Geist, sans-serif"; g.fillStyle = c;
+    g.fillText("A " + Z.nm, x1 + 4, yh - 5);
+    if (Z.m) { const mx = xOf(p, Z.m.t), my = yOf(p, Z.m.price), mc = kCol(Z.m.dir > 0 ? prefs.up : prefs.dn); if (mx != null && my != null) { g.fillStyle = mc; g.beginPath(); g.arc(mx, my, 3, 0, 7); g.fill(); g.fillText("M", mx - 4, Z.m.dir > 0 ? my + 18 : my - 8); } }
+    if (Z.d) { const dx = xOf(p, Z.d.t), dy = yOf(p, Z.d.price); if (dx != null && dy != null) { g.fillStyle = kCol(Z.m.dir > 0 ? prefs.up : prefs.dn); g.fillText("D", dx + 4, Z.m.dir > 0 ? dy - 8 : dy + 18); } }
+    else if (Z.m) { g.font = "500 11px Geist, sans-serif"; g.fillStyle = c; g.fillText("waiting for D", Math.min(LW - 90, (xOf(p, Z.m.t) || x2) + 10), Z.m.dir > 0 ? yh - 5 : yl + 14); }
+    g.restore(); }
   // contract roll marker: data switches contracts on the session after quarterly expiry (3rd Friday of Mar/Jun/Sep/Dec), so a price gap there is the roll, not a move
   if (p.sec < 86400) { const vr = ts.getVisibleLogicalRange(); if (vr && p.candles.length) { const a0 = p.candles[Math.max(0, Math.floor(vr.from))], a1 = p.candles[Math.min(p.candles.length - 1, Math.ceil(vr.to))];
     if (a0 && a1) for (let y = new Date(a0.time * 1000).getUTCFullYear(); y <= new Date(a1.time * 1000).getUTCFullYear(); y++) for (const m of [2, 5, 8, 11]) { const f = new Date(Date.UTC(y, m, 1)), fri = 1 + ((5 - f.getUTCDay() + 7) % 7) + 14, rt = Date.UTC(y, m, fri) / 1000 + 2 * 86400 + 18 * 3600;
@@ -1170,7 +1202,7 @@ function stratDlg() { const S = JSON.parse(JSON.stringify(strats())); let open =
     box.onkeydown = (e) => { const r = e.target.closest("[data-r]"); if (!r || e.key !== "Enter") return; e.preventDefault(); read(); const [i, k] = r.dataset.r.split(":").map(Number); S[i].rules.splice(k + 1, 0, ""); draw(`[data-r="${i}:${k + 1}"]`); }; };
   dlg(html(), () => { read(); const out = S.map((st) => ({ name: st.name.trim(), rules: st.rules.map((x) => x.trim()).filter(Boolean) })).filter((st) => st.name && st.rules.length);
     prefs.strats = out; if (prefs.stratOn != null && !out[prefs.stratOn]) prefs.stratOn = null; chk = new Set(); savePrefs(); chkUI(); });
-  wire(); }
+  $("dlgbox").classList.add("stbox"); /* KING_STRATWIDE (King, Nov 28): bigger strategies window */ wire(); }
 function fill(side, qty, price, t, br, toolId) {
   try { execs.push({ sym, side, qty, price, t }); } catch (e) {}
   if (!pos.qty || Math.sign(pos.qty) === side) { snd("fill"); buzz(25); }
@@ -1320,7 +1352,7 @@ function chartMenu(p, x, y, cx, cy) {
     { t: (drawings.length && drawings.every((d) => d.locked) ? "Unlock" : "Lock") + " all drawings", f: () => { const all = drawings.length && drawings.every((d) => d.locked); drawings.forEach((d) => (d.locked = !all)); repaintAll(); toast(all ? "Drawings unlocked" : "🔒 All drawings locked"); } },
     { t: "Remove all drawings", f: () => { drawings.filter((d) => d.state === "armed").forEach(disarmTool); drawings = []; sel = null; repaintAll(); } }], cx, cy);
 }
-function dlg(html, onOk) { $("dlgbox").classList.remove("wide", "lcmpbox"); $("dlgbox").innerHTML = html + '<div class="row" style="margin-top:12px"><button id="dl-x">Cancel</button><button id="dl-ok" class="primary">Save</button></div>'; $("dlg").classList.remove("hidden");
+function dlg(html, onOk) { $("dlgbox").classList.remove("wide", "lcmpbox", "stbox"); $("dlgbox").innerHTML = html + '<div class="row" style="margin-top:12px"><button id="dl-x">Cancel</button><button id="dl-ok" class="primary">Save</button></div>'; $("dlg").classList.remove("hidden");
   $("dl-x").onclick = () => $("dlg").classList.add("hidden"); $("dl-ok").onclick = () => { onOk(); $("dlg").classList.add("hidden"); }; }
 function toolDlg(d) { dlg(`<h3>${d.side > 0 ? "Long" : "Short"} position</h3><div class="row2"><label>Entry<input id="tdE" type="number" step="0.25" value="${d.entry}"></label><label>Quantity (blank = auto)<input id="tdQ" type="number" value="${d.qty || ""}"></label></div><div class="row2"><label>Stop<input id="tdS" type="number" step="0.25" value="${d.sl}"></label><label>Target<input id="tdT" type="number" step="0.25" value="${d.tp}"></label></div>`,
   () => { d.entry = rnd(+$("tdE").value); d.sl = rnd(+$("tdS").value); d.tp = rnd(+$("tdT").value); d.qty = +$("tdQ").value || null; syncTool(d); repaintAll(); }); }
@@ -2506,9 +2538,14 @@ function chatRow(m) { const mine = me && m.user_id === me.user_id, uid = m.user_
   return `<div class="cm ${mine ? "mine" : ""}" data-uid="${esc(uid || "")}">${avatarHtml(uid, 30, "cav")}<div class="cbx"><div class="cmh"><span class="cn" data-pm="${esc(uid || "")}">${who(uid, "trader")}</span><span class="ct">${new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${m.body ? `<span class="cb">${esc(m.body)}</span>` : ""}${attHtml(m.att)}</div></div>`; }
 async function initChat() { let list = [];
   if (DEMO) list = mem.msgs || (mem.msgs = [{ id: 1, user_id: "b", body: "who's backtesting tonight", created_at: new Date(Date.now() - 6e5).toISOString() }]);
-  else { const { data } = await sb.from("messages").select("id,cid,user_id,body,att,created_at").eq("room", "lobby").order("created_at", { ascending: false }).limit(150); list = (data || []).reverse();
+  else { const to = window.kDM && kDM.to, myid = me && me.user_id;   // KING_DM (King, Nov 28): pick Everyone or one friend above the chat
+    let q = sb.from("messages").select("id,cid,user_id,body,att,created_at").order("created_at", { ascending: false }).limit(150);
+    q = to ? q.eq("room", "dm").or(`and(user_id.eq.${myid},to_user.eq.${to}),and(user_id.eq.${to},to_user.eq.${myid})`) : q.eq("room", "lobby");
+    const { data, error } = await q; if (error && to) toast("Direct messages aren't switched on yet"); list = (data || []).reverse();
     /* live chat rides Realtime broadcast: instant, no database round trip, nothing to clog */
-    if (!chatSub) { chatSub = sb.channel("lobby-bc", { config: { broadcast: { self: false } } }).on("broadcast", { event: "msg" }, ({ payload }) => addChat(payload)).subscribe(); } }
+    if (!chatSub) { chatSub = sb.channel("lobby-bc", { config: { broadcast: { self: false } } }).on("broadcast", { event: "msg" }, ({ payload }) => { if (window.kDM && kDM.to) { kDM.unread("all"); return; } addChat(payload); }).subscribe(); }
+    if (!window.__dmSub && myid) window.__dmSub = sb.channel("dm-" + myid).on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: "to_user=eq." + myid }, ({ new: m }) => { if (window.kDM && kDM.to === m.user_id) addChat(m); else if (window.kDM) kDM.unread(m.user_id); }).subscribe(); }
+  try { window.kDM && kDM.bar(); } catch (e) {}
   const box = $("chat"), f = document.createDocumentFragment(); box.innerHTML = "";
   list.forEach((m) => { const d = document.createElement("div"); d.innerHTML = chatRow(m); d.firstChild.dataset.mid = m.cid || m.id; f.appendChild(d.firstChild); });
   box.appendChild(f); fillAtt(box); box.scrollTop = 1e9; const lastT = list.length ? Date.parse(list[list.length - 1].created_at) : 0; $("chatdot").classList.toggle("hidden", !(lastT > chatSeen && list[list.length - 1].user_id !== (me && me.user_id))); }
@@ -2594,6 +2631,8 @@ async function sendChat() { const b = $("chat-in").value.trim().slice(0, 2000), 
   $("chat-in").value = ""; chatPending = []; drawPending();
   const m = { cid: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()), user_id: DEMO ? "demo" : me && me.user_id, body: b, att: att.length ? att.map(({ path, name, type, size, dur, demo, peaks, text }) => ({ path, name, type, size, dur, demo, peaks, text })) : null, created_at: new Date().toISOString() };
   addChat(m); if (DEMO) { mem.msgs.push(m); return; }
+  const to = window.kDM && kDM.to;   // KING_DM: a direct message is saved privately (only you two can read it) and never broadcast to the room
+  if (to) { sb.from("messages").insert({ room: "dm", to_user: to, body: b, cid: m.cid, att: m.att }).then(({ error }) => { if (error) toast("Couldn't send: " + error.message); }); return; }
   chatSub && chatSub.send({ type: "broadcast", event: "msg", payload: m });
   sb.from("messages").insert({ body: b, cid: m.cid, att: m.att }).then(({ error }) => { if (error) console.warn("chat history save", error.message); }); }
 
@@ -2658,7 +2697,7 @@ const nmsg = (m) => ($("n-msg").textContent = m);
 /* ---------------- prefs / settings / admin ---------------- */
 // KING_DEF1122 (Nov 22, King): everyone starts on MNQ + MES side by side, 60x replay, and no stop/target pre-ticked. Applied once per person.
 function defaults1122(force) { if (prefs.def1122c || (navigator.webdriver && !force)) return; const first = !prefs.def1122b; prefs.def1122b = prefs.def1122c = 1; if (first) prefs.layout = "2"; prefs.syms = ["MNQ", "MES"]; prefs.lastSym = "MNQ"; prefs.ordSl = false; prefs.ordTp = false; prefs.sym = "MNQ"; try { $("sym").value = "MNQ"; } catch (e) {} prefs.autoBr = false; prefs.spd = "60"; if (prefs.sync) prefs.sync.sym = false; try { savePrefs(); } catch (e) {} }
-async function loadPrefs() { if (DEMO) return; const { data } = await sb.from("prefs").select("data").maybeSingle(); if (data && data.data) { const d = data.data; Object.assign(prefs, d); prefs.keys = { ...DEF_KEYS, ...(d.keys || {}) }; prefs.pad = { show: true, x: null, y: null, ...(d.pad || {}) }; if (!Array.isArray(prefs.tfs)) prefs.tfs = DEF_TFS.slice(); if (!LAYOUTS[prefs.layout] && !LAYS[prefs.layout]) prefs.layout = "1"; if (!Array.isArray(prefs.lotset)) prefs.lotset = [1, 2, 3, 5, 10]; if (!Array.isArray(prefs.favs)) prefs.favs = ["trend", "hline", "rect", "long", "short"]; if (prefs.favShow == null) prefs.favShow = true; prefs.ind = { ...IND_DEF, ...(d.ind || {}) };
+async function loadPrefs() { if (DEMO) return; const { data } = await sb.from("prefs").select("data").maybeSingle(); if (data && data.data) { const d = data.data; Object.assign(prefs, d); try { if (d.lang && window.kLang) setTimeout(() => kLang.apply(), 0); } catch (e) {}   /* KING_SWEDISH2: language from the cloud prefs */ prefs.keys = { ...DEF_KEYS, ...(d.keys || {}) }; prefs.pad = { show: true, x: null, y: null, ...(d.pad || {}) }; if (!Array.isArray(prefs.tfs)) prefs.tfs = DEF_TFS.slice(); if (!LAYOUTS[prefs.layout] && !LAYS[prefs.layout]) prefs.layout = "1"; if (!Array.isArray(prefs.lotset)) prefs.lotset = [1, 2, 3, 5, 10]; if (!Array.isArray(prefs.favs)) prefs.favs = ["trend", "hline", "rect", "long", "short"]; if (prefs.favShow == null) prefs.favShow = true; prefs.ind = { ...IND_DEF, ...(d.ind || {}) };
     if (!prefs.syncDef1) { prefs.sync = { sym: false, int: true, cross: true, time: false, range: false }; prefs.syncDef1 = true; }   // KING_SYNCDEF (Nov 14)
   } }   // KING_INDOFF (King, Nov 14): no reset for existing users (Ben, Will, Ryan keep theirs); new users start with everything off via IND_DEF
 function savePrefs() { try { if (!DEMO && !navigator.webdriver) localStorage.setItem("kz-prefs:" + (localStorage.getItem("kz-uid") || ""), JSON.stringify(prefs)); } catch (e) {} if (!DEMO && user) sb.from("prefs").upsert({ user_id: user.id, data: prefs, updated_at: new Date().toISOString() }).then(() => {}); }
@@ -3020,6 +3059,7 @@ async function boot() {
     isAdmin = !!(await sb.rpc("is_admin")).data; $("vt-admin").classList.toggle("hidden", !isAdmin);
     const { data: fs } = await sb.from("features").select("key,enabled"); (fs || []).forEach((f) => (features[f.key] = f.enabled)); await loadPrefs();
   }
+  try { if (!prefs.def1128 && !DEMO) { prefs.def1128 = 1; prefs.autoBr = false; savePrefs(); } } catch (e) {}   // KING_NOAUTOBR (King, Nov 28): Scalp entries no longer come with a stop/target on their own (turn it back on: right-click the pad)
   try { defaults1122(); if ($("speed")) $("speed").value = prefs.spd || "60"; if ((prefs.syms || [])[0]) $("sym").value = prefs.syms[0]; [["o-slon", prefs.ordSl], ["o-tpon", prefs.ordTp]].forEach(([i, v]) => { const c = $(i); if (c) { c.checked = !!v; c.onchange && c.onchange(); } }); } catch (e) {}
   $("auth").classList.add("hidden"); $("app").classList.remove("hidden");
   try { sameScreen(); } catch (e) {}
@@ -3157,8 +3197,16 @@ function syncCross(p, pr) { const S = prefs.sync || {}; if (syncing || S.cross =
   try { for (const q of panes) { if (q === p || q.dead) continue; if (!pr.point || pr.time == null) { q.chart.clearCrosshairPosition(); continue; } let pz = p.series.coordinateToPrice(pr.point.y); if (pz == null) continue; const qt = bucket(pr.time, q.sec);
       if (paneSym(q) !== paneSym(p)) { const c = q.candles; let lo = 0, hi = c.length - 1, k = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (c[m].time <= qt) { k = m; lo = m + 1; } else hi = m - 1; } if (k < 0) continue; pz = c[k].close; }
       q.chart.setCrosshairPosition(pz, qt, q.series); } } catch (e) {} syncing = false; }
-function syncTime(p) { const S = prefs.sync || {}; if (syncing || S.time === false || panes.length < 2 || p.i !== active) return; const vr = p.chart.timeScale().getVisibleRange(); if (!vr) return; syncing = true;
-  try { for (const q of panes) if (q !== p && !q.dead && q.candles.length) q.chart.timeScale().setVisibleRange(vr); } catch (e) {} syncing = false; }
+/* KING_SYNCFIX (King, Nov 28: scrolling one chart made the other show two huge candles): the other chart was given a time range it didn't have
+   loaded, so it stretched its edge bars across the screen. Now the sync maps the exact view (including empty space past the data) to each chart's
+   own bars at its own spacing; when the other chart is short on data it loads more on its own (moreHistory). */
+function kTAt(c, sec, x) { const n = c.length; if (!n) return null; if (x <= 0) return c[0].time + x * sec; if (x >= n - 1) return c[n - 1].time + (x - (n - 1)) * sec; const i = Math.floor(x); return c[i].time + (x - i) * (c[i + 1].time - c[i].time); }
+function kXAt(c, sec, t) { const n = c.length; if (!n) return null; if (t <= c[0].time) return (t - c[0].time) / sec; if (t >= c[n - 1].time) return n - 1 + (t - c[n - 1].time) / sec;
+  let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m].time <= t) lo = m; else hi = m; } const d = c[hi].time - c[lo].time; return lo + (d > 0 ? (t - c[lo].time) / d : 0); }
+function syncTime(p) { const S = prefs.sync || {}; if (syncing || S.time === false || panes.length < 2 || p.i !== active || !p.candles.length) return; const lr = p.chart.timeScale().getVisibleLogicalRange(); if (!lr) return; syncing = true;
+  try { const t0 = kTAt(p.candles, p.sec, lr.from), t1 = kTAt(p.candles, p.sec, lr.to);
+    for (const q of panes) { if (q === p || q.dead || !q.candles.length) continue; const f = kXAt(q.candles, q.sec, t0), g = kXAt(q.candles, q.sec, t1); if (f == null || g == null || !(g > f)) continue;
+      q.chart.timeScale().setVisibleLogicalRange({ from: f, to: g }); } } catch (e) {} syncing = false; }
 function chartSetUI() { const S = prefs.sync || {}; $("cs-ssym").checked = !!S.sym; $("cs-sint").checked = !!S.int; $("cs-scross").checked = S.cross !== false; $("cs-stime").checked = S.time !== false; $("cs-srange").checked = S.range !== false;
   document.querySelectorAll("#cs-sym [data-s]").forEach((b) => b.classList.toggle("on", b.dataset.s === sym)); }
 function symMenu(e) { const r = e.target.getBoundingClientRect(), pe = e.target.closest(".pane"), p = panes.find((q) => q.el === pe) || panes[active], own = p && !(prefs.sync && prefs.sync.sym), cur = own ? paneSym(p) : sym;
@@ -3912,8 +3960,17 @@ function langCompare() { const u = (l) => location.pathname + "?demo=1&lang=" + 
 window.langCompare = langCompare;
 function cancelSession() { if (pos.qty || orders.length || (typeof busyElsewhere === "function" && busyElsewhere())) return toast("Close positions and cancel orders first");
   try { pause(); } catch (e) {} dpClose(); sess = null; room = null; for (const tf of ["1m", "15s"]) { B[tf].bars = []; B[tf].i = -1; } for (const k of Object.keys(X)) delete X[k]; months = new Set(); cursorT = 0; hist = [];
-  prefs.pl = null; prefs.lastStart = null; savePrefs(); $("start").value = ""; try { rebuildAll(); } catch (e) {} try { livePill(); } catch (e) {} dpLabel(); toast("Session cancelled"); }
+  prefs.pl = null; prefs.lastStart = null; savePrefs(); $("start").value = ""; try { rebuildAll(); } catch (e) {} try { livePill(); } catch (e) {} dpLabel(); toast("Session cancelled"); kShowLatest(); }
 window.cancelSession = cancelSession;
+/* KING_CANCELLATEST (King, Nov 28): after cancelling, the chart shows the newest data there is (3 months, no session started) instead of going blank. */
+async function kShowLatest() { try { sym = $("sym").value || sym; inst = INST[sym] || inst; let ym = new Date().toISOString().slice(0, 7), probe = [];
+    for (let k = 0; k < 6 && !probe.length; k++) { probe = await loadMonth(inst.data, "1m", ym); if (!probe.length) ym = addM(ym, -1); } if (!probe.length) return;
+    const ms = [-2, -1, 0].map((k) => addM(ym, k)), got = (await Promise.all(ms.map((m) => loadMonth(inst.data, "1m", m)))).flat().sort((a, b) => a.t - b.t);
+    if (sess || $("start").value) return;   // a new session started meanwhile: leave it alone
+    months = new Set(ms); olderEnd = false; B["1m"].bars = got; B["15s"].bars = []; B["15s"].i = -1;
+    B["1m"].i = B["1m"].bars.length - 1; cursorT = B["1m"].bars.length ? B["1m"].bars[B["1m"].i].t : 0;
+    await loadOthers(); rebuildAll(); panes.forEach((p) => { try { p.chart.priceScale("right").applyOptions({ autoScale: true }); p.chart.timeScale().scrollToRealTime(); } catch (e) {} });
+    toast("Showing the newest data. Choose dates to start a session"); } catch (e) {} }
 function dpLabel() { const b = $("choosedates"); if (!b) return; const v = $("start").value, P = prefs.pl; b.querySelector("span").textContent = P && P.days && P.days.length > 1 ? `${P.name} (${P.i + 1}/${P.days.length})` : v ? new Date(v.slice(0, 10) + "T12:00:00Z").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "Choose dates"; }
 $("choosedates") && ($("choosedates").onclick = dpOpen); $("gotobtn") && ($("gotobtn").onclick = dpOpen);
 $("start").addEventListener("change", dpLabel); setTimeout(() => { try { dpLabel(); } catch (e) {} }, 300);
@@ -3921,7 +3978,7 @@ $("start").addEventListener("change", dpLabel); setTimeout(() => { try { dpLabel
 /* KING_REESEWIN (King, Nov 14): the end-of-session window is a wide bordered window that fits the screen. Next → Reese's trade on YOUR chart:
    his long/short box, execution arrows, his confluences, and his live notes at their New York times. */
 let reeseMk = [], reeseIds = [];
-function wideDlg(html, btns) { $("dlgbox").classList.remove("jdbox", "lcmpbox"); $("dlgbox").classList.add("wide"); $("dlgbox").innerHTML = html + `<div class="row wbtns">${btns.map((b, i) => `<button id="wb${i}" class="${b.primary ? "primary" : ""}">${b.t}</button>`).join("")}</div>`; $("dlg").classList.remove("hidden");
+function wideDlg(html, btns) { $("dlgbox").classList.remove("jdbox", "lcmpbox", "stbox"); $("dlgbox").classList.add("wide"); $("dlgbox").innerHTML = html + `<div class="row wbtns">${btns.map((b, i) => `<button id="wb${i}" class="${b.primary ? "primary" : ""}">${b.t}</button>`).join("")}</div>`; $("dlg").classList.remove("hidden");
   btns.forEach((b, i) => $("wb" + i).onclick = () => { $("dlg").classList.add("hidden"); $("dlgbox").classList.remove("wide", "jdbox"); b.f && b.f(); }); }
 function nyClock(day, s) { if (!s) return null; const m = String(s).match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i); if (!m) return null; let h = +m[1]; const ap = (m[3] || "").toLowerCase(); if (ap === "pm" && h < 12) h += 12; if (ap === "am" && h === 12) h = 0;
   let t = Date.parse(day + "T00:00:00Z") / 1000 + h * 3600 + +m[2] * 60; return t; }   // New York wall clock as fake-UTC (same as loc())
@@ -4244,7 +4301,7 @@ function setupWizard(force) { if (document.getElementById("setupw")) return; if 
     if (i === 4) h = `<p class="small muted">Your main pair. The second chart shows the other one (great for SMT).</p><div class="sw-grid">${[["NQ", "ES"], ["MNQ", "MES"], ["ES", "NQ"], ["MES", "MNQ"]].map(([a, b]) => `<button class="sw-opt ${(prefs.syms || [])[0] === a ? "on" : ""}" data-pr="${a}|${b}"><b>${a}</b> + ${b}</button>`).join("")}</div>`;
     if (i === 5) h = `<p class="small muted">What a New session starts with.</p><div class="sw-grid">${[["lf25", "LucidFlex 25K"], ["lf50", "LucidFlex 50K"]].map(([k, n]) => `<button class="sw-opt ${(prefs.lastSess || {}).pre === k ? "on" : ""}" data-ac="${k}">${n}</button>`).join("")}</div>
       <label>Contracts per click<input id="sw-lots" type="number" min="1" value="${prefs.lots || 1}"></label>`;
-    if (i === 6) h = `<div class="sw-grid">${Object.entries(THEMES).map(([id, [nm, c]]) => `<button class="sw-opt ${prefs.theme === id ? "on" : ""} ${/^pixel/.test(id) ? "pixopt" : ""}" data-th2="${id}"><span class="sw-c"><i style="background:${c["--bg"]}"></i><i style="background:${c["--acc"]}"></i><i style="background:${c["--acc2"]}"></i></span>${esc(nm)}</button>`).join("")}</div>`;
+    if (i === 6) h = `<p class="small muted">The same looks as Settings → Appearance. Pick one now, change it any time.</p><div class="at-host"></div>`;   // KING_SETUPTHEMES (King, Nov 28): setup shows the new themes, none of the old ones
     if (i === 7) { const I = prefs.ind || (prefs.ind = {}), on = (k) => (k === "opens" ? prefs.opens : k === "smt" ? smtOn() : k === "econ" ? I.econ !== false : !!I[k]);
       h = `<p class="small muted">Turn on what you look at. Every one has a gear for its own settings in the Indicators menu.</p><div class="sw-chips">${[["opens", "Key opens"], ["pd", "Previous day high / low"], ["sess", "Session highs / lows"], ["eq", "Equal highs / lows"], ["fvg", "Fair value gaps"], ["ob", "Order blocks"], ["smt", "SMT divergence"], ["econ", "News events"], ["manip", "Manipulation"], ["amd", "AMD"], ["orng", "Opening range"]].map(([k, n]) => `<button class="sw-chip ${on(k) ? "on" : ""}" data-in="${k}">${n}</button>`).join("")}</div>`; }
     if (i === 8) h = `<p class="small muted">How the group chat looks. Change it any time with the palette button on the chat.</p><div class="sw-chips">${[["imessage", "iMessage"], ["whatsapp", "WhatsApp"], ["telegram", "Telegram"], ["discord", "Discord"], ["slack", "Slack"], ["snapchat", "Snapchat"], ["instagram", "Instagram"], ["messenger", "Messenger"], ["tiktok", "TikTok"], ["signal", "Signal"], ["x", "X"], ["kairos", "KAIROS"]].map(([k, n]) => `<button class="sw-chip ${((prefs.chatLook || {}).p || "imessage") === k ? "on" : ""}" data-cl="${k}">${n}</button>`).join("")}</div>`;
@@ -4267,6 +4324,7 @@ function setupWizard(force) { if (document.getElementById("setupw")) return; if 
     el.querySelectorAll("[data-pr]").forEach((b) => (b.onclick = async () => { const [a, c] = b.dataset.pr.split("|"); prefs.syms = [a, c, a, c, a, c, a, c]; try { await setPaneSym(0, a); if (panes[1]) await setPaneSym(1, c); } catch (e) {} body(); }));
     el.querySelectorAll("[data-ac]").forEach((b) => (b.onclick = () => { const P = SESS_PRESETS[b.dataset.ac]; prefs.lastSess = { bal: P[1], mdd: P[2].mdd, dll: P[2].dll, mxw: P[2].mxw, ptg: P[2].ptg, pre: b.dataset.ac }; body(); }));
     el.querySelectorAll("[data-th2]").forEach((b) => (b.onclick = () => { applyTheme(b.dataset.th2); savePrefs(); body(); }));
+    if (el.querySelector(".at-host")) try { appThemeUI(); } catch (e) {}
     el.querySelectorAll("[data-in]").forEach((b) => (b.onclick = () => { const k = b.dataset.in, I = prefs.ind || (prefs.ind = {}); if (k === "opens") prefs.opens = !prefs.opens; else if (k === "smt") { const S = smtCfg(), w = smtOn(); Object.keys(S).forEach((x) => (S[x] = false)); if (!w) S["5m"] = true; } else if (k === "econ") I.econ = I.econ === false; else { I[k] = !I[k]; if ((k === "fvg" || k === "ob") && I[k] && !(I.fvgTfs || []).length) I.fvgTfs = ["5m", "15m"]; } savePrefs(); try { repaintAll(); } catch (e) {} body(); }));
     el.querySelectorAll("[data-cl]").forEach((b) => (b.onclick = () => { prefs.chatLook = { p: b.dataset.cl }; savePrefs(); try { applyChatLook(); } catch (e) {} body(); }));
     el.querySelectorAll("[data-lg]").forEach((b) => (b.onclick = () => { prefs.lang = b.dataset.lg; savePrefs(); try { kLang.apply(); } catch (e) {} body(); }));
@@ -4679,7 +4737,7 @@ function appTheme(on, noUI) { const B = document.body, T = on ? appThemeDef() : 
     set("--ink", P.ink); set("--inktxt", P.inktxt); set("--acc", P.ink); set("--acc2", P.ink); set("--blue", P.blue); set("--blue2", P.blue); if (P.up) set("--up", P.up); if (P.dn) set("--dn", P.dn);
     try { document.documentElement.style.background = /^(#|hsl)/.test(P.bg) ? P.bg : ""; } catch (e) {} }
   if (!noUI) appThemeUI(); try { critters(!!T && T.cls === "anim"); } catch (e) {} try { csApplyAll(); repaintAll(); } catch (e) {} try { const cv = [...document.body.classList].find((c) => c.startsWith("v-")); window.k3dView && k3dView(cv ? cv.slice(2) : "trade"); } catch (e) {} }
-function appThemeUI() { const el = $("s-themes"); if (!el) return; const a = prefs.appTheme || {}, id = a.id || "def", skin = !!(prefs.skin || prefs.waifu);
+function appThemeUI() { const hosts = [$("s-themes"), ...document.querySelectorAll(".at-host")].filter(Boolean); if (!hosts.length) return; const el = { set innerHTML(v) { hosts.forEach((h) => (h.innerHTML = v)); } };   /* KING_SETUPTHEMES: also draws into setup */ const a = prefs.appTheme || {}, id = a.id || "def", skin = !!(prefs.skin || prefs.waifu);
   const card = (k, nm, sub, sw) => `<button class="atc ${id === k ? "on" : ""}" data-at="${k}"><i class="atsw">${sw.map((c) => `<b style="background:${c}"></b>`).join("")}</i><span><b>${esc(nm)}</b><em>${esc(sub)}</em></span></button>`;
   const rb = RAINBOW[id];
   const ct = prefs.chTheme && CHART_THEMES[prefs.chTheme.id], cm = ct && ct[1][prefs.chTheme.mode], csw = cm ? [cm.bg || "#222", cm.up || "#2bd4a0", cm.dn || "#ff4d5e"] : ["#444", "#2bd4a0", "#ff4d5e"];
@@ -4690,7 +4748,7 @@ function appThemeUI() { const el = $("s-themes"); if (!el) return; const a = pre
        <div class="atlbl">Vibrancy <i class="qm" data-help="Left is calm and gray, right is full color.">?</i></div><label class="atvib"><span>Calm</span><input type="range" id="at-vib" min="0" max="100" step="5" value="${a.vib ?? 60}"><span>Vivid</span></label></div>` : "")
     + `<div class="atlbl">Styles</div><div class="atgrid">${Object.entries(STYLE_THEMES).filter(([k]) => k !== "kairos").map(([k, s]) => card(k, s.nm, s.sub, s.sw)).join("")}</div>`; }
 function setAppTheme(p) { prefs.chartFollow = true; prefs.appTheme = Object.assign({}, prefs.appTheme || {}, p); savePrefs(); ui2Apply(); try { waifuUI(); csApplyAll(); repaintAll(); } catch (e) {} sfx("select"); }
-document.addEventListener("click", (e) => { const s = $("s-themes"); if (!s || !s.contains(e.target)) return; const b = e.target.closest("[data-at]"), sh = e.target.closest("[data-sh]");
+document.addEventListener("click", (e) => { const s = e.target.closest && e.target.closest("#s-themes, .at-host"); if (!s) return; const b = e.target.closest("[data-at]"), sh = e.target.closest("[data-sh]");
   const um = e.target.closest("[data-um]"); if (um) { prefs.ui2 = um.dataset.um; window.__ui2m = null; savePrefs(); ui2Apply(); try { csApplyAll(); repaintAll(); } catch (x) {} sfx("select"); return; }
   if (b) setAppTheme({ id: b.dataset.at, shade: RAINBOW[b.dataset.at] ? (prefs.appTheme && prefs.appTheme.shade) || "light" : undefined }); else if (sh) setAppTheme({ shade: sh.dataset.sh }); });
 document.addEventListener("input", (e) => { if (e.target.id === "at-vib") { prefs.appTheme = Object.assign({}, prefs.appTheme, { vib: +e.target.value }); try { appTheme(true, true); } catch (x) {} } });

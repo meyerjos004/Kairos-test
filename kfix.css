@@ -59,9 +59,34 @@ body.tdragging,body.tdragging *{cursor:grabbing!important}
 .str{display:flex;align-items:center;gap:8px}.str input{flex:1;min-height:34px}
 .stk{width:20px;text-align:right;font-size:12px;color:var(--mut,#888);font-variant-numeric:tabular-nums}
 .stadd,.stnew{align-self:flex-start}
+/* KING_STRATWIDE (King, Nov 28): the strategies editor gets a big window, rules read in full */
+#dlgbox.stbox{width:min(860px,94vw);max-width:none;max-height:88vh;overflow:auto}
+#dlgbox.stbox .sted{max-height:68vh;overflow-x:hidden}
+#dlgbox.stbox .stb{padding:0 14px 14px 52px}
+#dlgbox.stbox .str input,#dlgbox.stbox .stn{min-width:0;width:100%}
+#dlgbox.stbox .str input{min-height:40px;font-size:15px}
+@media(max-width:600px){#dlgbox.stbox .stb{padding:0 8px 12px 12px}}
 /* KING_SWEDISH side-by-side */
 #dlgbox.lcmpbox{width:min(1500px,96vw)!important;max-width:none!important}
 .lcmp{display:grid;grid-template-columns:1fr 1fr;gap:12px;height:min(76vh,820px)}
 .lcmp figure{margin:0;display:flex;flex-direction:column;gap:6px;min-height:0}
 .lcmp figcaption{font:600 13px/1 Geist,system-ui,sans-serif;color:var(--mut,#777);letter-spacing:.05em;text-transform:uppercase}
 .lcmp iframe{flex:1;width:100%;border:1px solid color-mix(in srgb,var(--txt,#111) 12%,transparent);border-radius:12px;background:var(--panel,#fff)}
+
+/* KING_LOOKLOAD (King, Nov 28): Load-more buttons at both ends of the go-to-date chart + new candles fade in */
+#lk-chart{position:relative}
+.lkmore{position:absolute;z-index:4;width:184px;white-space:nowrap;min-height:36px;padding:0 12px;border-radius:999px;font:500 13px var(--body,Inter,system-ui,sans-serif);border:1px solid color-mix(in srgb,var(--txt,#111) 14%,transparent);background:color-mix(in srgb,var(--panel,#fff) 94%,transparent);color:var(--txt,#111);box-shadow:0 6px 20px rgba(0,0,0,.12);cursor:pointer;transition:transform .15s,opacity .2s}
+.lkmore:hover{transform:translateY(-1px)}.lkmore:active{transform:scale(.98)}.lkmore:disabled{opacity:.7;cursor:progress}
+.lkfade{position:absolute;top:0;bottom:28px;z-index:3;pointer-events:none;opacity:1;transition:opacity .55s ease-out}
+.lkfade.go{opacity:0}
+@media(prefers-reduced-motion:reduce){.lkfade{transition:none}}
+/* KING_LOADSMOOTH: freshly loaded older candles fade in */
+.kfade{position:absolute;left:0;top:0;bottom:26px;z-index:2;pointer-events:none;opacity:1;transition:opacity .55s ease-out}.kfade.go{opacity:0}
+@media(prefers-reduced-motion:reduce){.kfade{transition:none}}
+/* KING_DM (King, Nov 28): pick Everyone or one friend above the chat */
+.dmbar{display:flex;gap:6px;overflow-x:auto;padding:6px 2px 8px;scrollbar-width:none}.dmbar::-webkit-scrollbar{display:none}
+.dmbar button{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:4px 12px 4px 6px;border-radius:999px;border:1px solid color-mix(in srgb,var(--txt,#111) 12%,transparent);background:transparent;color:var(--mut,#777);font:500 13px var(--body,Inter,system-ui,sans-serif);cursor:pointer;position:relative;transition:transform .15s}
+.dmbar button:first-child{padding-left:10px}.dmbar button svg{width:16px;height:16px}
+.dmbar button.on{background:var(--panel,#fff);color:var(--txt,#111);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--txt,#111) 16%,transparent)}
+.dmbar button:active{transform:scale(.98)}
+.dmbar .dmdot{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:var(--blue,#2f6fdb)}

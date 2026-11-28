@@ -24,21 +24,41 @@
   const ymOfT = (t) => new Date(t * 1000).toISOString().slice(0, 7);
   async function bars(symb, tf, ym) { const ds = (INST[symb] || INST.NQ).data; return loadMonth(ds, tf, ym); }
   function agg(raw, sec) { const out = []; let c = null; for (const x of raw) { const k = bucket(loc(x.t), sec); if (!c || c.time !== k) { c = { time: k, open: x.o, high: x.h, low: x.l, close: x.c }; out.push(c); } else { c.high = Math.max(c.high, x.h); c.low = Math.min(c.low, x.l); c.close = x.c; } } return out; }
-  async function fill(dir) { if (!L || L.busy) return; const src = L.sec < 60 ? "15s" : "1m", ym = dir < 0 ? addM(L.months[0], -1) : addM(L.months[L.months.length - 1], 1);
-    if (dir > 0 && ym > new Date().toISOString().slice(0, 7)) return; if (dir < 0 && (ym < "2019-01" || L.endOld)) return; L.busy = true;
-    try { const more = await bars(L.sym, src, ym); if (!more.length) { if (dir < 0) L.endOld = true; L.months[dir < 0 ? "unshift" : "push"](ym); return; }
-      L.raw = dir < 0 ? more.concat(L.raw) : L.raw.concat(more); L.months[dir < 0 ? "unshift" : "push"](ym); draw(true); } finally { L.busy = false; } }
-  function draw(keep) { const ts = L.chart.timeScale(), vr = keep ? ts.getVisibleRange() : null; L.cs = agg(L.raw, L.sec); L.series.setData(L.cs);
+  // KING_LOOKLOAD (King, Nov 28): load 3 months at a time, never move or recenter the view, fade the new candles in, and a Load more button at each end.
+  async function fill(dir) { if (!L || L.busy) return; const src = L.sec < 60 ? "15s" : "1m", edge = dir < 0 ? L.months[0] : L.months[L.months.length - 1], nowM = new Date().toISOString().slice(0, 7);
+    const ms = [1, 2, 3].map((k) => addM(edge, dir * k)).filter((m) => (dir > 0 ? m <= nowM : m >= "2019-01"));
+    if (!ms.length || (dir < 0 && L.endOld) || (dir > 0 && L.endNew)) { edgeBtns(); return toast(dir < 0 ? "That's the start of the data" : "That's the newest data"); }
+    L.busy = dir; edgeBtns();
+    try { const more = (await Promise.all(ms.map((m) => bars(L.sym, src, m)))).flat().sort((a, b) => a.t - b.t);
+      ms.forEach((m) => L.months[dir < 0 ? "unshift" : "push"](m)); if (dir < 0) L.months.sort(); 
+      if (!more.length) { if (dir < 0) L.endOld = true; else L.endNew = true; toast(dir < 0 ? "That's the start of the data" : "That's the newest data"); return; }
+      const ts = L.chart.timeScale(), r = ts.getVisibleLogicalRange(), n0 = L.cs.length;
+      L.raw = dir < 0 ? more.concat(L.raw) : L.raw.concat(more); draw(true);
+      const add = dir < 0 ? L.cs.length - n0 : 0; if (r) ts.setVisibleLogicalRange({ from: r.from + add, to: r.to + add });
+      fadeIn(dir, add || L.cs.length - n0); } finally { L.busy = false; edgeBtns(); } }
+  function fadeIn(dir, n) { const box = $("lk-chart"); if (!box || !n) return; const ts = L.chart.timeScale(), w = box.clientWidth;
+    const a = dir < 0 ? 0 : L.cs.length - n, b = dir < 0 ? n - 1 : L.cs.length - 1; let x0 = ts.logicalToCoordinate(a), x1 = ts.logicalToCoordinate(b);
+    if (x0 == null || x1 == null) return; x0 = Math.max(0, Math.min(w, x0)); x1 = Math.max(0, Math.min(w, x1)); if (x1 - x0 < 2) return;
+    const f = document.createElement("div"); f.className = "lkfade"; try { f.style.background = kChartBg(); } catch (e) {} f.style.left = x0 + "px"; f.style.width = (x1 - x0 + 6) + "px"; box.appendChild(f);
+    requestAnimationFrame(() => requestAnimationFrame(() => f.classList.add("go"))); setTimeout(() => f.remove(), 700); }
+  function edgeBtns() { const box = $("lk-chart"); if (!box || !L || !L.cs) return; const ts = L.chart.timeScale(), w = box.clientWidth, h = box.clientHeight;
+    for (const dir of [-1, 1]) { let b = box.querySelector(dir < 0 ? ".lkmore.l" : ".lkmore.r");
+      if (!b) { b = document.createElement("button"); b.className = "lkmore " + (dir < 0 ? "l" : "r"); b.type = "button"; b.onclick = (e) => { e.stopPropagation(); fill(dir); }; box.appendChild(b); }
+      const done = dir < 0 ? L.endOld : L.endNew, x = ts.logicalToCoordinate(dir < 0 ? 0 : L.cs.length - 1), bw = 184;
+      if (done || x == null || x < -4 || x > w + 4 || !L.cs.length) { b.hidden = true; continue; }
+      b.hidden = false; b.disabled = L.busy === dir; b.textContent = L.busy === dir ? "Loading 3 months" : (dir < 0 ? "Load 3 older months" : "Load 3 newer months");
+      const left = dir < 0 ? x - bw - 10 : x + 12; b.style.left = Math.max(8, Math.min(w - bw - 70, left)) + "px"; b.style.top = Math.round(h * 0.42) + "px"; } }
+  function draw(keep) { const ts = L.chart.timeScale(); L.cs = agg(L.raw, L.sec); L.series.setData(L.cs);
     const mt = bucket(loc(L.t), L.sec); try { L.series.setMarkers([{ time: mt, position: "aboveBar", color: kReadable("#3b82f6"), shape: "arrowDown", text: L.label }]); } catch (e) {}
-    if (vr) { try { ts.setVisibleRange(vr); } catch (e) {} } else { const k = L.cs.findIndex((c) => c.time >= mt), i = k < 0 ? L.cs.length - 1 : k; ts.setVisibleLogicalRange({ from: i - 80, to: i + 60 }); }
-    $("lk-info").textContent = L.cs.length ? `${L.cs.length.toLocaleString()} candles loaded · ${L.months[0]} to ${L.months[L.months.length - 1]} · scroll or zoom out for more` : "No data for that time"; }
+    if (!keep) { const k = L.cs.findIndex((c) => c.time >= mt), i = k < 0 ? L.cs.length - 1 : k; ts.setVisibleLogicalRange({ from: i - 80, to: i + 60 }); }
+    $("lk-info").textContent = L.cs.length ? `${L.cs.length.toLocaleString()} candles loaded · ${L.months[0]} to ${L.months[L.months.length - 1]} · use Load at either end, or drag to the edge` : "No data for that time"; }
   async function go() { const q = $("lk-q").value.trim(), w = parseWhen(q); if (!w) return toast("Couldn't read that date. Try “april 7 2022 6pm”."); const symb = $("lk-sym").value, tf = $("lk-tf").querySelector(".on").dataset.tf, sec = TFS.find((x) => x[0] === tf)[1];
     const src = sec < 60 ? "15s" : "1m", ym = ymOfT(w.t), want = sec >= 86400 ? [-6, -5, -4, -3, -2, -1, 0, 1] : sec >= 3600 ? [-2, -1, 0, 1] : [-1, 0, 1], months = want.map((k) => addM(ym, k));
     $("lk-info").textContent = "Loading…"; const raw = (await Promise.all(months.map((m) => bars(symb, src, m)))).flat().sort((a, b) => a.t - b.t);
     if (src === "15s" && !raw.length) return toast("No 15s data around that date. Try 1m or higher.");
     const lt = loc(w.t), d = new Date(lt * 1000);
-    L = Object.assign(L || {}, { sym: symb, tf, sec, t: w.t, raw, months, endOld: false, label: `${d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} NY` });
-    if (w.guessedTime) toast("No time given, so it opens at 9:30 New York"); draw(false); }
+    L = Object.assign(L || {}, { sym: symb, tf, sec, t: w.t, raw, months, endOld: false, endNew: false, busy: false, user: false, label: `${d.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} NY` });
+    if (w.guessedTime) toast("No time given, so it opens at 9:30 New York"); draw(false); requestAnimationFrame(edgeBtns); }
   function open() { if (window.isPhone && isPhone()) {}   // phones may look too: it doesn't touch the replay
     let el = $("lookup"); if (!el) { el = document.createElement("div"); el.id = "lookup"; el.className = "lkwrap"; document.body.appendChild(el);
       el.innerHTML = `<div class="lk" role="dialog" aria-label="Go to a date"><div class="lkh"><b>Go to a date</b><span class="tiny muted">Looks it up in the data. It doesn't start a session.</span><span class="tsp"></span><button class="ghost lkx" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -53,9 +73,11 @@
       const C = csG(), bg = (() => { try { return kChartBg(); } catch (e) { return "#fff"; } })();
       L = { chart: LightweightCharts.createChart($("lk-chart"), { autoSize: true, layout: { background: { type: "solid", color: bg }, textColor: kReadable("#6b7280", bg), fontFamily: "Geist, system-ui, sans-serif" }, grid: { vertLines: { color: "rgba(127,127,127,.08)" }, horzLines: { color: "rgba(127,127,127,.08)" } }, timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6 }, crosshair: { mode: 0, vertLine: { color: kReadable("#888888", bg) }, horzLine: { color: kReadable("#888888", bg) } } }) };
       L.series = L.chart.addCandlestickSeries({ upColor: (C && C.styUp) || prefs.up, downColor: (C && C.styDn) || prefs.dn, wickUpColor: prefs.up, wickDownColor: prefs.dn, borderVisible: false });
-      L.chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (!L || !L.cs || !r) return; if (r.from < 25) fill(-1); else if (r.to > L.cs.length - 10 && L.t < Date.now() / 1000 - 86400 * 20) fill(1); }); }
+      L.chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (!L || !L.cs || !r) return; edgeBtns(); if (!L.user || L.busy) return;   // only when YOU drag past the end (not on open; the chart keeps a 6-bar right margin)
+        if (r.from < -8) fill(-1); else if (r.to > L.cs.length + 14) fill(1); });
+      { const ch = $("lk-chart"), mark = () => { if (L) L.user = true; }; ch.addEventListener("pointerdown", mark); ch.addEventListener("wheel", mark, { passive: true }); ch.addEventListener("touchstart", mark, { passive: true }); } }
     el.classList.remove("hidden"); setTimeout(() => $("lk-q").focus(), 30); }
   function close() { const el = $("lookup"); if (el) el.classList.add("hidden"); }
-  window.lookupOpen = open; window.parseWhen = parseWhen;
+  window.lookupOpen = open; window.parseWhen = parseWhen; window.__lkState = () => L;   // tests
   const btn = $("gotobtn"); if (btn) { btn.onclick = open; btn.title = "Go to a date (look it up without starting a session)"; }
 })();

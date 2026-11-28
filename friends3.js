@@ -130,10 +130,21 @@
     const ro = phone();
     const el = popAt(`<div class="pmh">${avatarHtml(uid, 52, "pmav")}<div><b class="pmn">${who(uid, "friend")}</b>${P.username ? `<span class="tiny muted">@${esc(P.username)}</span>` : ""}<span class="pmst st-${st[0]}"><i></i>${st[1]}</span></div></div>
       <div class="pmstats"><div><span class="tiny muted">Leaderboard</span><b>${rk ? "#" + rk : "—"}</b></div><div><span class="tiny muted">Net</span><b class="${lr && +lr.net >= 0 ? "pos-up" : "pos-dn"}">${lr ? money(+lr.net) : "—"}</b></div><div><span class="tiny muted">${self ? "1v1 record" : "1v1 vs you"}</span><b>${wlTxt(self ? wl(await duels(), uid) : rec)}</b></div></div>
-      ${ro || self ? (self ? '<div class="tiny muted">This is you. Others see 1v1 and Invite here.</div>' : "") : `<div class="pmacts"><button class="primary" data-pa="duel">${IC('<path d="M4 4l9 9M4 4h4M4 4v4M20 4l-9 9M20 4h-4M20 4v4"/><path d="M7 14l3 3-2 2-3-3zM17 14l-3 3 2 2 3-3z"/>')}1v1</button><button data-pa="inv">${IC('<path d="M12 5v14M5 12h14"/>')}Invite</button></div>`}
+      ${ro || self ? (self ? '<div class="tiny muted">This is you. Others see 1v1 and Invite here.</div>' : "") : `<div class="pmacts"><button class="primary" data-pa="duel">${IC('<path d="M4 4l9 9M4 4h4M4 4v4M20 4l-9 9M20 4h-4M20 4v4"/><path d="M7 14l3 3-2 2-3-3zM17 14l-3 3 2 2 3-3z"/>')}1v1</button><button data-pa="inv">${IC('<path d="M12 5v14M5 12h14"/>')}Invite</button><button data-pa="dm">${IC('<path d="M4 5h16v11H8l-4 4z"/>')}Message</button></div>`}
       <div class="pmwk"><div class="tiny muted">Recent sessions</div>${ss.length ? ss.map((s) => `<button class="pmw" data-pa="rs" data-rs="${esc(s.session_id)}" ${ro ? "disabled" : ""}><span>${dShort(s.start_ts)} · ${esc(s.symbol || "")}</span>${s.trades ? `<b class="${+s.net >= 0 ? "pos-up" : "pos-dn"}">${money(+s.net)}</b>` : '<span class="tiny muted">no trades</span>'}</button>`).join("") : '<div class="tiny muted pmnone">No sessions yet.</div>'}</div>`, x, y, "pmenu");
     el.onclick = (e) => { const b = e.target.closest("[data-pa]"); if (!b || b.disabled) return; el.remove(); const a = b.dataset.pa;
-      if ((a === "duel" || a === "inv") && isPH(uid)) return phToast(); if (a === "duel") duelNew(uid); else if (a === "inv") inviteMenu($("fr-invite"), uid); else if (a === "rs") replaySess(b.dataset.rs); }; };
+      if ((a === "duel" || a === "inv") && isPH(uid)) return phToast(); if (a === "dm") { try { view("friends"); } catch (x) {} kDM.open(uid); return; } if (a === "duel") duelNew(uid); else if (a === "inv") inviteMenu($("fr-invite"), uid); else if (a === "rs") replaySess(b.dataset.rs); }; };
+
+  /* ---------- KING_DM (King, Nov 28): message one person. A row of people above the chat: Everyone (the group) or a friend (private). ---------- */
+  window.kDM = { to: null, un: {},
+    unread(k) { this.un[k] = 1; this.bar(); },
+    open(uid) { this.to = uid || null; delete this.un[uid || "all"]; this.bar(); try { if (typeof chatTab === "function") chatTab("chat"); } catch (e) {} initChat(); },
+    bar() { const chat = $("chat"); if (!chat) return; let el = $("dm-bar"); if (!el) { el = document.createElement("div"); el.id = "dm-bar"; el.className = "dmbar"; el.setAttribute("role", "tablist"); chat.parentNode.insertBefore(el, chat);
+        el.onclick = (e) => { const b = e.target.closest("[data-dm]"); if (b) kDM.open(b.dataset.dm || null); }; }
+      const ids = (typeof friendIds === "function" ? friendIds() : []).filter((id) => id !== myId());
+      el.innerHTML = `<button data-dm="" role="tab" aria-selected="${!this.to}" class="${!this.to ? "on" : ""}">${IC('<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M15 14c3 0 6 1.5 6 4"/>')}<span>Everyone</span>${this.un.all ? "<i class=\"dmdot\"></i>" : ""}</button>`
+        + ids.map((id) => `<button data-dm="${esc(id)}" role="tab" aria-selected="${this.to === id}" class="${this.to === id ? "on" : ""}">${avatarHtml(id, 22)}<span>${who(id, "friend")}</span>${this.un[id] ? '<i class="dmdot"></i>' : ""}</button>`).join("");
+      const inp = $("chat-in"); if (inp) inp.placeholder = this.to ? "Message " + (names && names[this.to] ? names[this.to] : "your friend") + " (only you two see this)" : "Message everyone"; } };
 
   /* ---------- invite: to my session, or pick dates ---------- */
   window.inviteMenu = function (btn, pre) { if (phone()) return toast("Invites are on the computer version");
@@ -171,21 +182,47 @@
   /* KING_STT2 (King, Nov 24: "click to STT isn't working"): click = on, click again = off. Chrome stops listening on its own after a pause,
      so while it's switched on it quietly restarts; every error is said out loud instead of failing silently. */
   let sttWant = false, sttBase = "", sttFin = "";
-  function sttStart() { if (!SR) return toast("Talk-to-text needs Chrome, Edge or Safari on this device");
+  /* KING_STTLOCAL (King, Nov 28: "STT isn't working, it said it needs the internet"): Brave (and some others) have the speech API but no
+     speech service behind it, so it fails with "network". Then talk-to-text runs Whisper right in the browser (transformers.js, free, no
+     server; the small model downloads once and is cached). Live: the text refreshes every ~2.5 s while you talk. Voice notes get the same. */
+  const LS_K = "kz-stt-local"; const useLocal = () => { try { return !SR || localStorage.getItem(LS_K) === "1"; } catch (e) { return !SR; } };
+  let ASR = null;
+  async function whisper() { if (ASR) return ASR; const T = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.1/dist/transformers.min.js");
+    T.env.allowLocalModels = false; let dev = "wasm"; try { if (navigator.gpu && await navigator.gpu.requestAdapter()) dev = "webgpu"; } catch (e) {}
+    ASR = await T.pipeline("automatic-speech-recognition", "onnx-community/whisper-base.en", { device: dev, dtype: dev === "webgpu" ? "fp32" : "q8" }); return ASR; }
+  async function pcm16k(blob) { const ab = await blob.arrayBuffer(), ac = new (window.AudioContext || window.webkitAudioContext)(), buf = await ac.decodeAudioData(ab); try { ac.close(); } catch (e) {}
+    const oc = new OfflineAudioContext(1, Math.ceil(buf.duration * 16000), 16000), src = oc.createBufferSource(); src.buffer = buf; src.connect(oc.destination); src.start(); return (await oc.startRendering()).getChannelData(0); }
+  async function transcribe(f32) { const asr = await whisper(); const out = await asr(f32, { chunk_length_s: 30, stride_length_s: 5 }); return (out && out.text ? out.text : "").replace(/\s+/g, " ").trim(); }
+  let sttL = null;
+  async function localStart() { const inp = $("chat-in"), lv = liveBox(); sttWant = true; sttBase = inp.value ? inp.value.replace(/\s*$/, " ") : "";
+    $("chat-mic").classList.add("stt"); $("chat-mic").setAttribute("aria-pressed", "true"); lv.classList.remove("hidden");
+    lv.innerHTML = '<i class="lvdot"></i><span>' + (ASR ? "Listening. Talk, then click the mic again to stop." : "Getting talk-to-text ready (one-time download)…") + "</span>";
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { toast("Microphone blocked. Allow it for this site in the browser, then try again."); return sttStop(); }
+    const mt = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "", rec = new MediaRecorder(stream, mt ? { mimeType: mt } : {}), parts = [];
+    const L = (sttL = { rec, stream, parts, busy: false, text: "" }); rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); }; rec.start(500);
+    whisper().then(() => { if (sttL === L) lv.innerHTML = '<i class="lvdot"></i><span>Listening. Talk, then click the mic again to stop.</span>'; }).catch(() => { toast("Talk-to-text couldn't load. Check the connection and try again."); sttStop(); });
+    const pass = async () => { if (sttL !== L || L.busy || !parts.length || !ASR) return; L.busy = true;
+      try { const t = await transcribe(await pcm16k(new Blob(parts, { type: rec.mimeType || "audio/webm" }))); if (sttL !== L && !L.final) return; L.text = t; inp.value = (sttBase + t).replace(/\s+/g, " ").trimStart(); if (sttL === L) lv.innerHTML = `<i class="lvdot"></i><span>${esc(t.slice(-70) || "Listening…")}</span>`; } catch (e) {} finally { L.busy = false; } };
+    L.iv = setInterval(pass, 2500); L.pass = pass; }
+  async function localStop() { const L = sttL; sttL = null; if (!L) return; clearInterval(L.iv); L.final = true;
+    await new Promise((r) => { L.rec.onstop = r; try { L.rec.stop(); } catch (e) { r(); } }); L.stream.getTracks().forEach((t) => t.stop());
+    if (L.parts.length && ASR) { while (L.busy) await new Promise((r) => setTimeout(r, 100)); try { const t = await transcribe(await pcm16k(new Blob(L.parts, { type: L.rec.mimeType || "audio/webm" }))); $("chat-in").value = (sttBase + t).replace(/\s+/g, " ").trimStart(); } catch (e) {} } }
+  window.kSttLocal = { whisper, pcm16k, transcribe };
+  function sttStart() { if (useLocal()) return localStart(); if (!SR) return toast("Talk-to-text needs Chrome, Edge or Safari on this device");
     const inp = $("chat-in"); sttWant = true; sttBase = inp.value ? inp.value.replace(/\s*$/, " ") : ""; sttFin = "";
     $("chat-mic").classList.add("stt"); $("chat-mic").setAttribute("aria-pressed", "true"); liveBox().classList.remove("hidden"); liveBox().innerHTML = '<i class="lvdot"></i><span>Listening. Talk, then click the mic again to stop.</span>'; sttRun(); }
   function sttRun() { const inp = $("chat-in"); let r; try { r = new SR(); } catch (e) { toast("Talk-to-text couldn't start"); return sttStop(); }
     r.continuous = true; r.interimResults = true; r.lang = navigator.language || "en-US";
     r.onresult = (e) => { let tmp = ""; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) sttFin += t + " "; else tmp += t; } inp.value = (sttBase + sttFin + tmp).replace(/\s+/g, " ").trimStart(); liveBox().innerHTML = `<i class="lvdot"></i><span>${esc(tmp || sttFin.slice(-70) || "Listening…")}</span>`; };
-    r.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { toast("Microphone blocked. Allow it for this site in the browser, then try again."); sttWant = false; } else if (e.error === "audio-capture") { toast("No microphone found"); sttWant = false; } else if (e.error === "network") { toast("Talk-to-text needs the internet (the browser sends audio to its speech service)"); sttWant = false; } };
+    r.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { toast("Microphone blocked. Allow it for this site in the browser, then try again."); sttWant = false; } else if (e.error === "audio-capture") { toast("No microphone found"); sttWant = false; } else if (e.error === "network") { try { localStorage.setItem(LS_K, "1"); } catch (x) {} sttWant = false; stt = null; try { r.abort(); } catch (x) {} toast("This browser has no speech service. Switching to on-device talk-to-text"); setTimeout(localStart, 200); } };
     r.onend = () => { if (stt !== r) return; if (sttWant) { setTimeout(() => { if (sttWant) sttRun(); }, 120); } else sttStop(); };
     stt = r; try { r.start(); } catch (e) { setTimeout(() => sttWant && sttRun(), 300); } }
-  function sttStop() { sttWant = false; const r = stt; stt = null; try { r && r.stop(); } catch (e) {} const m = $("chat-mic"); m.classList.remove("stt"); m.setAttribute("aria-pressed", "false"); liveBox().classList.add("hidden"); $("chat-in").focus(); }
+  function sttStop() { if (sttL) { localStop().finally(() => { const m = $("chat-mic"); m.classList.remove("stt"); m.setAttribute("aria-pressed", "false"); liveBox().classList.add("hidden"); $("chat-in").focus(); }); sttWant = false; return; } sttWant = false; const r = stt; stt = null; try { r && r.stop(); } catch (e) {} const m = $("chat-mic"); m.classList.remove("stt"); m.setAttribute("aria-pressed", "false"); liveBox().classList.add("hidden"); $("chat-in").focus(); }
   async function noteStart() { if (!navigator.mediaDevices || !window.MediaRecorder) return toast("Voice notes need a newer browser");
     let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { return toast("Microphone blocked. Allow it in the browser's site settings."); }
     const mt = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((t) => MediaRecorder.isTypeSupported(t)) || "", rec = new MediaRecorder(stream, mt ? { mimeType: mt } : {}), parts = [], t0 = Date.now();
     const N = { rec, stream, parts, t0, text: "", cancel: false }; note = N; rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
-    if (SR) { try { const r = new SR(); r.continuous = true; r.interimResults = false; r.lang = navigator.language || "en-US"; r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) N.text += e.results[i][0].transcript + " "; }; r.start(); N.sr = r; } catch (e) {} }
+    if (SR && !useLocal()) { try { const r = new SR(); r.continuous = true; r.interimResults = false; r.lang = navigator.language || "en-US"; r.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) N.text += e.results[i][0].transcript + " "; }; r.start(); N.sr = r; } catch (e) {} }
     let ac, an, raf; try { ac = new (window.AudioContext || window.webkitAudioContext)(); an = ac.createAnalyser(); an.fftSize = 256; ac.createMediaStreamSource(stream).connect(an); } catch (e) {}
     const bars = 28, lv = liveBox(); lv.classList.remove("hidden"); lv.innerHTML = `<i class="lvdot rec"></i><span class="lvt">0s</span><span class="lvbars">${"<i></i>".repeat(bars)}</span><span class="tiny muted">Release to send · Esc cancels</span>`;
     const bi = lv.querySelectorAll(".lvbars i"), buf = an ? new Uint8Array(an.fftSize) : null, hist0 = [];
@@ -195,7 +232,7 @@
       const dur = (Date.now() - t0) / 1000; if (N.cancel || dur < 0.6) return;
       await new Promise((r) => setTimeout(r, 350));   // let the last words of the transcript land
       const type = (rec.mimeType || "audio/webm").split(";")[0], blob = new Blob(parts, { type }), f = new File([blob], `voice-${new Date().toISOString().slice(11, 19).replace(/:/g, "")}.${type.includes("mp4") ? "m4a" : "webm"}`, { type });
-      f._dur = dur; f._text = N.text.trim().slice(0, 2000); f._peaks = await peaksOf(blob, 40);
+      f._dur = dur; if (!N.text.trim() && useLocal()) { try { N.text = await transcribe(await pcm16k(blob)); } catch (e) {} } f._text = N.text.trim().slice(0, 2000); f._peaks = await peaksOf(blob, 40);
       addFiles([f]).then(() => { if (!chatPending.some((a) => a.busy)) sendChat(); }); };
     rec.start(); setTimeout(() => { if (note === N) rec.stop(); }, 120000); }
   async function peaksOf(blob, n) { try { const ac = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 2, 44100), ab = await ac.decodeAudioData(await blob.arrayBuffer()), d = ab.getChannelData(0), step = Math.floor(d.length / n) || 1, out = [];
