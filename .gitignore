@@ -1,1 +1,5 @@
 __pycache__/
+desktop/web/
+desktop/dist/
+desktop/node_modules/
+desktop/channel.json

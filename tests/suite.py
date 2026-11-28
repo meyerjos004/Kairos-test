@@ -895,4 +895,8 @@ check("Nov 28b: Luxury text readable", "KING_LUXREAD" in open(ROOT + "/ui2-theme
 check("Nov 28b: coming back to Trade restores candles", "KING_CHARTGUARD" in _src and "setTimeout(kChartGuard" in _src)
 check("Nov 28c: chats sidebar + practice DMs with placeholder friends", "KING_DMSIDE" in _f3 and "kDM.isLocal" in _src and ".dmside" in _kf)
 check("Nov 28c: setup swatches + theme picker survive style themes", "KING_SETUPSWATCH" in _kf and "#setupw .at-host" in open(ROOT + "/ui2-themes.css").read())
+_cfg = open(ROOT + "/config.js").read(); _dm = open(ROOT + "/desktop/main.js").read()
+check("Nov 28d: TEST site at test.kairos.meyerlabs.dev uses the TEST database", "test\\.kairos\\." in _cfg and open(ROOT + "/CNAME").read().strip() == "test.kairos.meyerlabs.dev")
+check("Nov 28d: desktop app loads the site live with the bundled copy as offline backup", "KING_LIVEWEB" in _dm and "bypassCustomProtocolHandlers" in _dm and "channel.json" in _dm)
+check("Nov 28d: Get the app on TEST points at Kairos-test releases", '"Kairos-test" : "rewind"' in _src)
 print("PASS %d  FAIL %d" % (len(OK), len(FAIL))); print("\n".join("FAIL " + f for f in FAIL))

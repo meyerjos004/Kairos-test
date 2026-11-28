@@ -1,7 +1,8 @@
 // Public by design: the publishable key only works through row-level security (invite list + own rows).
 // KING_TEST: the same file serves both sites. Anything under /Kairos-test/ talks to the separate TEST database.
 (function () {
-  const test = /^\/kairos-test(\/|$)/i.test(location.pathname);
+  // KING_DOMAIN (Nov 28): TEST also lives at test.kairos.meyerlabs.dev (and localhost / the test desktop app); Live is app.kairos.meyerlabs.dev
+  const test = /^\/kairos-test(\/|$)/i.test(location.pathname) || /^test\.kairos\./i.test(location.hostname) || window.KAIROS_CHANNEL === "test";
   window.REWIND = test ? {
     test: true,
     url: "https://cqetawiuvnwkmmcrluxj.supabase.co",

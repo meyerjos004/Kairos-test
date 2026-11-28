@@ -9,7 +9,9 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win --publish always"
+    "dist": "node build.js live",
+    "dist:test": "node build.js test",
+    "release:test": "node build.js test --release"
   },
   "dependencies": {
     "electron-updater": "^6.3.9"
@@ -22,12 +24,13 @@
     "appId": "com.kairos.os",
     "productName": "KAIROS OS Beta",
     "files": [
+      "build/icon.png",
+      "channel.json",
       "main.js",
       "preload.js",
-      "splash.html",
       "splash-preload.js",
-      "web/**/*",
-      "build/icon.png"
+      "splash.html",
+      "web/**/*"
     ],
     "directories": {
       "output": "dist",
