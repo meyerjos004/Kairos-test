@@ -131,3 +131,6 @@ html.kz-desktop :is(#a-get,#s-get){display:none!important}
 .authcard .freshbtn{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;margin-top:10px;padding:10px 12px;border-radius:12px;border:1px dashed var(--edge);background:transparent;color:var(--txt);font-weight:500}
 .authcard .freshbtn span{font-size:12px;color:var(--mut);font-weight:400}
 #auth .linkbtn{background:none;border:0;padding:6px 0 0;color:var(--mut);font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;align-self:center}
+/* KING_NOTETIP (Nov 28): the Reese hover tip was ivory on ivory in Onyx; now readable on every theme, and notes wrap */
+body #rhtip,body.ui2 #rhtip{background:var(--panel,#1a1917)!important;color:var(--txt,#ece8e0)!important;border:1px solid var(--edge,rgba(236,232,224,.12))!important;max-width:340px;white-space:normal;font-weight:500;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#rhtip .rhn{font-weight:400}#rhtip .rhn span{color:var(--mut,#a7a196);margin-right:4px;font-weight:600}#rhtip>div+div{margin-top:6px}

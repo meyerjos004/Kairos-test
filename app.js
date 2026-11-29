@@ -360,7 +360,12 @@ async function stepFwd(ui = true, anim = 0) {
 // Skip ahead to the next NY open (09:30) or Asia open (20:00), New York time. Orders and stops still fill on the way.
 async function skipTo(hm, name) {
   pause(); if (!B["1m"].bars.length) return toast("Load a chart first"); toast("Skipping to the " + name + "…");
-  for (let n = 0; n < 6000; n++) { const got = await stepFwd(false); if (got === false || got === undefined) break; if (n > 0 && got.some((x) => lhm(loc(x.t)) === hm)) break; }
+  // KING_SKIPFIX (King, Nov 28: "NY open skip doesn't work correctly"): with 15 s data each step is 15 s, so the old 6000-step cap gave up after ~25 h
+  // (weekends, holidays). Now it runs until the first candle at or after that time on a later stretch, up to 10 days ahead, and yields to the screen now and then.
+  const t0 = loc(nowT()); let past = false;
+  for (let n = 0; n < 400000; n++) { const got = await stepFwd(false); if (got === false || got === undefined) break; const lt = loc(nowT()); if (lt - t0 > 10 * 86400) break;
+    if (lhm(lt) !== hm) past = true; if (n > 0 && (got.some((x) => lhm(loc(x.t)) === hm) || (past && lhm(lt) >= hm && lhm(lt) < hm.replace(/:(\d\d)$/, (m0, mm) => ":" + String(Math.min(59, +mm + 5)).padStart(2, "0"))))) break;
+    if (n % 2000 === 1999) await new Promise((r) => setTimeout(r, 0)); }
   rebuildAll(); panes.forEach((p) => p.chart.timeScale().scrollToRealTime()); toast("");
 }
 function hasFine(t, S = B) { const b = S["15s"].bars; let lo = 0, hi = b.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (b[m].t < t) lo = m + 1; else if (b[m].t >= t + 60) hi = m - 1; else return true; } return false; }
@@ -4030,7 +4035,7 @@ async function reeseOnChart(r) { reeseClear(); let p = panes[active] || panes[0]
     if (conf.length) { const t = { id: did++, type: "text", pane: p.i, a: { t: te, p: s > 0 ? Math.max(tp, e) : Math.min(tp, e) }, b: { t: te, p: e }, text: "Reese: " + conf.join(" · "), reese: true }; drawings.push(t); reeseIds.push(t.id); }
     reeseMk.push({ t: te, position: s > 0 ? "belowBar" : "aboveBar", color: "#c08bff", shape: s > 0 ? "arrowUp" : "arrowDown", text: `Reese ${s > 0 ? "BUY" : "SELL"} @ ${px2(e)}` });
     if (tx != null && ex) reeseMk.push({ t: tx, position: s > 0 ? "aboveBar" : "belowBar", color: "#c08bff", shape: s > 0 ? "arrowDown" : "arrowUp", text: `Reese out @ ${px2(ex)} · ${r.result || ""}` }); }
-  tradeNotes(r).forEach((n) => { const t = nyClock(r.day, n.t); if (t != null) reeseMk.push({ t, position: "aboveBar", color: "#8ab4ff", shape: "square", text: "Note · " + String(n.t).replace(/\s+/g, "") }); });
+  tradeNotes(r).forEach((n) => { const t = nyClock(r.day, n.t); if (t != null) reeseMk.push({ t, position: "aboveBar", color: "#8ab4ff", shape: "square", text: "Note · " + String(n.t).replace(/\s+/g, ""), note: n.x }); });
   panes.forEach((q) => { q._mkk = null; csMarks(q); }); repaintAll();
   const inData = (t) => p.candles.length && bucket(t, sec) >= p.candles[0].time && bucket(t, sec) <= p.candles[p.candles.length - 1].time;
   if (te != null && inData(te)) try { const ts = p.chart.timeScale(), k = p.candles.findIndex((c) => c.time >= bucket(te, sec)); if (k >= 0) ts.setVisibleLogicalRange({ from: k - 50, to: k + 50 }); p.chart.priceScale("right").applyOptions({ autoScale: true }); } catch (e) {}
@@ -4084,8 +4089,8 @@ function wmSet(p, force) { const el = p && p.el && p.el.querySelector(".wmark");
 /* KING_RHOVER (King, Nov 14): hovering Reese's entry/exit arrows shows the exact price */
 setTimeout(function rh() { if (!panes.length) return setTimeout(rh, 800); let tip = document.getElementById("rhtip"); if (!tip) { tip = document.createElement("div"); tip.id = "rhtip"; document.body.appendChild(tip); }
   panes.forEach((p) => { if (p._rh) return; p._rh = true; p.chart.subscribeCrosshairMove((pr) => { if (!reeseMk.length || !pr || !pr.time || !pr.point) { tip.style.display = "none"; return; }
-    const m = reeseMk.find((x) => bucket(x.t, p.sec) === pr.time && /@/.test(x.text)); if (!m) { tip.style.display = "none"; return; } const r = p.el.getBoundingClientRect();
-    tip.textContent = m.text; tip.style.display = "block"; tip.style.left = r.left + pr.point.x + 14 + "px"; tip.style.top = r.top + pr.point.y - 30 + "px"; }); }); setTimeout(rh, 3000); }, 1500);
+    const ms = reeseMk.filter((x) => bucket(x.t, p.sec) === pr.time && (/@/.test(x.text) || x.note)); if (!ms.length) { tip.style.display = "none"; return; } const r = p.el.getBoundingClientRect();   // KING_NOTETIP (Nov 28): notes show what Reese wrote
+    tip.innerHTML = ms.map((m) => m.note ? `<div class="rhn"><span>${esc(m.text.replace(/^Note · /, ""))}</span> ${esc(m.note)}</div>` : `<div>${esc(m.text)}</div>`).join(""); tip.style.display = "block"; tip.style.left = r.left + pr.point.x + 14 + "px"; tip.style.top = r.top + pr.point.y - 30 + "px"; }); }); setTimeout(rh, 3000); }, 1500);
 
 ["o-slon", "o-tpon"].forEach((id) => { const c = $(id); if (c) { c.checked = id === "o-slon" ? !!prefs.ordSl : !!prefs.ordTp; c.dispatchEvent(new Event("change")); } if (c) c.addEventListener("change", () => { if (id === "o-slon") prefs.ordSl = c.checked; else prefs.ordTp = c.checked; savePrefs(); }); if (c) c.onchange = () => { const inp = $(id === "o-slon" ? "o-sl" : "o-tp"); inp.disabled = !c.checked; inp.style.opacity = c.checked ? "" : ".35"; }; });
 

@@ -907,5 +907,7 @@ check("Nov 28g: first open order = video+title, sign in, car, tour, setup", "KIN
 check("Nov 28g: fresh test account button (TEST only)", "KING_FRESHRUN" in _src and "fresh-run" in _src)
 check("Nov 28g: sign-in handed over by device from the old address (only to KAIROS addresses)", "KING_HANDOFF" in open(ROOT + "/handoff.html").read() and "KZ_HANDOFF" in _src and "refreshSession" in _src and "app\\.kairos" in open(ROOT + "/handoff.html").read())
 check("Nov 28g: Forgot password on the sign-in card", "KING_FORGOTPW" in _src and "resetPasswordForEmail" in _src)
+check("Nov 28i: Reese hover tip readable + notes show his words", "KING_NOTETIP" in _src and "KING_NOTETIP" in _kf)
+check("Nov 28i: NY/Asia open skip works past weekends (no 25 h cap)", "KING_SKIPFIX" in _src)
 check("Nov 28d: Get the app on TEST points at Kairos-test releases", '"Kairos-test" : "rewind"' in _src)
 print("PASS %d  FAIL %d" % (len(OK), len(FAIL))); print("\n".join("FAIL " + f for f in FAIL))
