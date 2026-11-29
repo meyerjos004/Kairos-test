@@ -14,7 +14,7 @@
 "use strict";
 const DEMO = new URLSearchParams(location.search).has("demo");
 const sb = supabase.createClient(REWIND.url, REWIND.key);
-const $ = (id) => document.getElementById(id);
+const $ = (id) => document.getElementById(id) || (window.kMediaDoc ? window.kMediaDoc.getElementById(id) : null);   // KING_POPFIX: also finds the Media window when it is popped out
 const INST = { NQ: { data: "NQ", pt: 20, micro: false }, MNQ: { data: "NQ", pt: 2, micro: true }, ES: { data: "ES", pt: 50, micro: false }, MES: { data: "ES", pt: 5, micro: true } };
 const TFS = [["15s", 15], ["30s", 30], ["1m", 60], ["2m", 120], ["3m", 180], ["5m", 300], ["15m", 900], ["30m", 1800], ["1h", 3600], ["4h", 14400], ["1D", 86400]];
 const SEC = Object.fromEntries(TFS);
@@ -2205,13 +2205,13 @@ function spEmbed(u) { const m = String(u).match(/open\.spotify\.com\/(?:intl-[a-
 function ytEmbed(u, start, end) { const m = String(u).match(/(?:youtu\.be\/|v=|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/); return m ? `https://www.youtube-nocookie.com/embed/${m[1]}?autoplay=1&rel=0&enablejsapi=1${start > 0 ? "&start=" + Math.floor(start) : ""}${end > start ? "&end=" + Math.ceil(end) : ""}` : null; }
 /* KING_CLIPFULL: a clipped Reese video asks "watch the whole video?" when the clip ends; "Full video" is always one tap away */
 let ytApiP = null; const ytIframeApi = () => ytApiP || (ytApiP = new Promise((res) => { if (window.YT && YT.Player) return res(YT); const t = setTimeout(() => res(null), 8000); window.onYouTubeIframeAPIReady = () => { clearTimeout(t); res(YT); }; const sc = document.createElement("script"); sc.src = "https://www.youtube.com/iframe_api"; sc.onerror = () => res(null); document.head.appendChild(sc); }));
-function clipEnded(u, title) { const f = document.querySelector("#m-vid .vfr"); if (!f || f.querySelector(".vend")) return;
+function clipEnded(u, title) { const f = $("m-vid") && $("m-vid").querySelector(".vfr"); if (!f || f.querySelector(".vend")) return;
   f.insertAdjacentHTML("beforeend", `<div class="vend"><b>That's the trade.</b><span>Want the whole video? How it played out + his full breakdown.</span><div><button class="small" id="m-vfull">▶ Watch full video</button> <button class="small ghost" id="m-vdone">I'm good</button></div></div>`);
   $("m-vfull").onclick = () => playVid(u, String(title || "").replace(/ · the trade$/, "") + " · full video"); $("m-vdone").onclick = () => $("m-vx").click(); }
 const jget = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }, jset = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); } catch (e) {} };
 function mediaUI() { const M = prefs.media || (prefs.media = { show: false, tab: "lib", op: 100, ct: false }); if (!["sp", "yt", "lib"].includes(M.tab)) M.tab = "lib";
   $("media").classList.toggle("hidden", !M.show); $("mediabtn").classList.toggle("on", !!M.show); $("media").classList.toggle("big", !!M.big);
-  document.querySelectorAll(".mt button").forEach((b) => b.classList.toggle("on", b.dataset.m === M.tab)); ["sp", "yt", "lib"].forEach((k) => $("m-" + k).classList.toggle("hidden", k !== M.tab));
+  $("media").querySelectorAll(".mt button").forEach((b) => b.classList.toggle("on", b.dataset.m === M.tab)); ["sp", "yt", "lib"].forEach((k) => $("m-" + k).classList.toggle("hidden", k !== M.tab));
   mediaLook(); $("m-ct").classList.toggle("on", !!M.ct); $("media").classList.toggle("thru", !!M.ct);
   if (M.x != null) { $("media").style.left = Math.min(M.x, innerWidth - 120) + "px"; $("media").style.top = Math.min(M.y, innerHeight - 60) + "px"; }
   if (!M.show) return; if (M.tab === "sp") spUI(); else if (M.tab === "yt") ytUI(); else libUI(); }
@@ -2318,15 +2318,32 @@ async function spUI() { const el = $("m-sp"); if (!el.querySelector("#sp-frame")
 /* ---- YouTube (Google sign-in, read-only: subscriptions + liked + search) ---- */
 let ytCl = null, ytMe = null, ytFeed = null, ytTab = "feed", ytQ = "";
 function gsi() { return window.google && google.accounts && google.accounts.oauth2 ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = ok; s.onerror = () => no(new Error("Couldn't load Google sign-in")); document.head.appendChild(s); }); }
-async function ytConnect(silent) { const id = MCFG().google; if (!id) return toast("YouTube isn't set up yet"); await gsi();
-  ytCl = ytCl || google.accounts.oauth2.initTokenClient({ client_id: id, scope: "https://www.googleapis.com/auth/youtube.readonly", callback: (r) => { if (r.error) return toast("YouTube sign-in: " + r.error); jset("kz-yt", { at: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000, ok: 1 }); ytUI(); } });
+async function ytConnect(silent) { ytConnect.again = !!silent; const id = MCFG().google; if (!id) return toast("YouTube isn't set up yet"); await gsi();
+  ytCl = ytCl || google.accounts.oauth2.initTokenClient({ client_id: id, scope: "https://www.googleapis.com/auth/youtube.readonly", callback: (r) => { if (r.error) return toast("YouTube sign-in: " + r.error); jset("kz-yt", { at: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000, ok: 1 }); toast(ytConnect.again ? "YouTube is back on" : "YouTube connected"); ytFeed = null; ytUI(); } });   // KING_YTTOAST
   ytCl.requestAccessToken({ prompt: silent ? "" : "consent" }); }
 async function ytApi(path) { const t = jget("kz-yt"); if (!t || Date.now() > t.exp) { const e = new Error("expired"); e.exp = 1; throw e; }
   const r = await fetch("https://www.googleapis.com/youtube/v3/" + path, { headers: { Authorization: "Bearer " + t.at } }); const j = await r.json();
   if (r.status === 401) { jset("kz-yt", { ...t, exp: 0 }); const e = new Error("expired"); e.exp = 1; throw e; } if (!r.ok) throw new Error((j.error && j.error.message) || "YouTube error"); return j; }
 async function ytLoadFeed() { const subs = await ytApi("subscriptions?part=snippet&mine=true&maxResults=50&order=relevance"); const ch = (subs.items || []).slice(0, 30).map((s) => s.snippet.resourceId.channelId);
   const per = await Promise.all(ch.map((c) => ytApi(`playlistItems?part=snippet,contentDetails&maxResults=4&playlistId=UU${c.slice(2)}`).then((j) => j.items || []).catch(() => [])));
-  return per.flat().map((i) => ({ id: i.contentDetails.videoId, title: i.snippet.title, ch: i.snippet.videoOwnerChannelTitle || i.snippet.channelTitle, at: i.contentDetails.videoPublishedAt || i.snippet.publishedAt })).filter((v) => v.title !== "Private video").sort((a, b) => new Date(b.at) - new Date(a.at)); }
+  return ytDetails(per.flat().map((i) => ({ id: i.contentDetails.videoId, title: i.snippet.title, ch: i.snippet.videoOwnerChannelTitle || i.snippet.channelTitle, at: i.contentDetails.videoPublishedAt || i.snippet.publishedAt })).filter((v) => v.title !== "Private video").sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 100)); }
+/* KING_YTLOOK (King, Nov 28: "it should have the normal looking youtube page"): YouTube's own layout: 16:9 cards with the channel picture, title,
+   channel, views and age; Shorts get their own row of tall cards instead of squeezed into wide ones. One extra cheap API call per 50 videos. */
+const ytSec = (d) => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || ""); return m ? (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0) : 0; };
+const ytDur = (s) => (s >= 3600 ? `${s / 3600 | 0}:${String((s % 3600) / 60 | 0).padStart(2, "0")}` : `${s / 60 | 0}`) + ":" + String(s % 60).padStart(2, "0");
+const ytViews = (n) => ((n >= 999500 && n < 1e6) ? (n = 1e6) : n, n >= 1e9 ? (n / 1e9).toFixed(n < 1e10 ? 1 : 0) + "B" : n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0) + "M" : n >= 1e3 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0) + "K" : String(n)).replace(".0", "") + (n === 1 ? " view" : " views");
+async function ytDetails(list) { const ids = [...new Set(list.map((v) => v.id).filter(Boolean))], D = {}, chs = new Set();
+  for (let i = 0; i < ids.length; i += 50) { try { const j = await ytApi(`videos?part=snippet,contentDetails,statistics,player&maxWidth=320&id=${ids.slice(i, i + 50).join(",")}`);
+    (j.items || []).forEach((x) => { const pw = +((x.player || {}).embedWidth) || 16, ph = +((x.player || {}).embedHeight) || 9, sec = ytSec((x.contentDetails || {}).duration), sn = x.snippet || {};
+      D[x.id] = { sec, views: +((x.statistics || {}).viewCount) || 0, short: sec > 0 && sec <= 180 && (ph > pw || /#shorts?\b/i.test(sn.title || "")), live: sn.liveBroadcastContent === "live", chId: sn.channelId }; if (sn.channelId) chs.add(sn.channelId); }); } catch (e) { if (e.exp) throw e; } }
+  const C = {}, cl = [...chs]; for (let i = 0; i < cl.length; i += 50) { try { const j = await ytApi(`channels?part=snippet&id=${cl.slice(i, i + 50).join(",")}`); (j.items || []).forEach((c) => (C[c.id] = (((c.snippet || {}).thumbnails || {}).default || {}).url || "")); } catch (e) { if (e.exp) throw e; } }
+  return list.map((v) => { const d = D[v.id] || {}; return { ...v, ...d, av: C[d.chId] || "" }; }); }
+function ytRender(el, list) { const reg = list.filter((v) => !v.short).slice(0, 60), sh = list.filter((v) => v.short).slice(0, 24);
+  const hq = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, ttl = (v) => `data-vid="${v.id}" data-title="${esc(v.title)}"`;
+  const card = (v) => `<button class="vc ytc" ${ttl(v)}><span class="vt"><img loading="lazy" src="${hq(v.id)}" alt="">${v.live ? '<em class="ytlive">LIVE</em>' : v.sec ? `<em>${ytDur(v.sec)}</em>` : ""}</span><span class="ytm">${v.av ? `<img class="yav" loading="lazy" src="${v.av}" alt="">` : `<span class="yav">${esc((v.ch || "?").charAt(0))}</span>`}<span class="ytx"><b>${esc(v.title)}</b><i>${esc(v.ch || "")}</i><i>${v.views ? ytViews(v.views) + " · " : ""}${v.at ? vAgo(v.at) + (/^\d+[mhd]$/.test(vAgo(v.at)) ? " ago" : "") : ""}</i></span></span></button>`;
+  const short = (v) => `<button class="vc ytsh" ${ttl(v)}><span class="vt"><img loading="lazy" src="https://i.ytimg.com/vi/${v.id}/oar2.jpg" onerror="this.onerror=null;this.src='${hq(v.id)}'" alt=""></span><b>${esc(v.title)}</b><i>${v.views ? ytViews(v.views) : esc(v.ch || "")}</i></button>`;
+  const shelf = sh.length ? `<div class="ytshelf"><div class="ytsh-h"><svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M10 15.5v-7l6 3.5zM17.8 9.6l-1.2-.5 1.2-.6a3.6 3.6 0 1 0-3.4-6.4L7.2 6a3.6 3.6 0 0 0 0 6.4l1.2.5-1.2.6a3.6 3.6 0 1 0 3.4 6.4l7.2-3.9a3.6 3.6 0 0 0 0-6.4z"/></svg>Shorts</div><div class="ytsh-row">${sh.map(short).join("")}</div></div>` : "";
+  el.className = "ytgrid"; el.innerHTML = (reg.slice(0, 8).map(card).join("") + shelf + reg.slice(8).map(card).join("")) || '<div class="mempty"><span>Nothing here yet.</span></div>'; }
 async function ytUI() { const el = $("m-yt"); if (!MCFG().google) { el.innerHTML = needSetup("YouTube"); return; } const t = jget("kz-yt");
   if (!t) { el.innerHTML = `<div class="mempty"><b>Your YouTube, next to the chart</b><span>Sign in with your own Google account to see the newest videos from your subscriptions, your liked videos, and search.</span><button class="primary small" id="yt-in">Connect YouTube</button></div>`; $("yt-in").onclick = () => ytConnect(false); return; }
   if (Date.now() > t.exp) { el.innerHTML = `<div class="mempty"><span>Google signs you out of YouTube every hour. One click to pick back up.</span><button class="primary small" id="yt-in">Continue with YouTube</button><button class="pb tiny" id="yt-out">Sign out</button></div>`; $("yt-in").onclick = () => ytConnect(true); $("yt-out").onclick = () => { jset("kz-yt", null); ytFeed = null; ytUI(); }; return; }
@@ -2338,7 +2355,7 @@ async function ytUI() { const el = $("m-yt"); if (!MCFG().google) { el.innerHTML
     if (ytTab === "search" && ytQ) list = ((await ytApi("search?part=snippet&type=video&maxResults=24&q=" + encodeURIComponent(ytQ))).items || []).map((i) => ({ id: i.id.videoId, title: i.snippet.title, ch: i.snippet.channelTitle, at: i.snippet.publishedAt }));
     else if (ytTab === "liked") list = ((await ytApi("videos?part=snippet&myRating=like&maxResults=40")).items || []).map((i) => ({ id: i.id, title: i.snippet.title, ch: i.snippet.channelTitle, at: i.snippet.publishedAt }));
     else { if (!ytFeed || Date.now() - ytFeed.t > 9e5) ytFeed = { t: Date.now(), v: await ytLoadFeed() }; list = ytFeed.v; }
-    $("yt-g").innerHTML = list.slice(0, 80).map((v) => vcard(v.id, v.title, `${v.ch || ""} · ${vAgo(v.at)}`)).join("") || '<div class="mempty"><span>Nothing here yet.</span></div>';
+    if (ytTab !== "feed") list = await ytDetails(list); ytRender($("yt-g"), list);
   } catch (e) { if (e.exp) return ytUI(); $("yt-g").innerHTML = `<div class="mempty"><span>${esc(e.message)}</span></div>`; } }
 
 addEventListener("message", async (e) => { if (e.origin !== location.origin || !e.data || e.data.type !== "kz-oauth") return; const q = new URLSearchParams(e.data.search || "");
@@ -3614,7 +3631,7 @@ $("s-tips") && ($("s-tips").onchange = () => { prefs.tips = $("s-tips").checked;
 
 /* KING_MEDIAWIN (Nov 11, Brief 3): the Spotify / YouTube / Reese window: drag it by its title bar, resize it from the corner (the video grows with it),
    a bigger see-through slider with a % readout, and a pop-out into its own window you can put on a side screen. Size and spot are remembered. */
-function mediaLook() { const M = prefs.media || {}, m = $("media"), op = M.op || 100; m.style.opacity = M.pop ? 1 : op / 100; $("m-op").value = op; if ($("m-opv")) $("m-opv").textContent = op + "%";
+function mediaLook() { const M = prefs.media || {}, m = $("media"), op = M.op || 100; if (M.pop && !window.kMediaDoc) M.pop = false; m.style.opacity = M.pop ? 1 : op / 100; $("m-op").value = op; if ($("m-opv")) $("m-opv").textContent = op + "%";
   if (M.w && !M.big && !M.pop) { m.style.width = Math.min(M.w, innerWidth - 20) + "px"; m.style.height = M.h ? Math.min(M.h, innerHeight - 20) + "px" : ""; } else if (!M.pop) { m.style.width = ""; m.style.height = ""; }
   if (M.pop) { m.style.width = "100%"; m.style.height = "100%"; }
   fitVideo(); }
@@ -3627,14 +3644,20 @@ function fitVideo() { const m = $("media"), M = prefs.media || {}, sized = !!(M.
 grip($("mres"), (e, st) => { const m = $("media"); if (!st.r) st.r = m.getBoundingClientRect(); prefs.media.big = false; m.classList.remove("big");
   prefs.media.w = Math.max(300, Math.min(innerWidth - st.r.left - 8, st.r.width + e.clientX - st.x)); prefs.media.h = Math.max(220, Math.min(innerHeight - st.r.top - 8, st.r.height + e.clientY - st.y)); mediaLook(); }, () => savePrefs());
 let mediaWin = null;
-async function mediaPop() { const m = $("media"); if (mediaWin) { try { mediaWin.close(); } catch (e) {} return; }
+/* KING_POPFIX (King, Nov 28): popped out, the Media window works like docked (tabs, YouTube, Spotify, Reese), the pop button puts it back,
+   closing the window puts it back in KAIROS, and it can be popped out again any time. */
+function mediaBack() { const m = window.kMediaEl; if (!m || !window.kMediaDoc) return; const w = mediaWin; mediaWin = null; window.kMediaDoc = null; clearInterval(mediaBack.t);
+  try { document.body.appendChild(m); } catch (e) {} m.classList.remove("popped"); prefs.media.pop = false; try { savePrefs(); } catch (e) {}
+  try { mediaLook(); mediaUI(); } catch (e) {} const b = $("m-pop"); if (b) b.title = "Pop out into its own window (drag it to a side screen)";
+  try { if (w && !w.closed) w.close(); } catch (e) {} }
+async function mediaPop() { if (mediaWin || window.kMediaDoc) return mediaBack(); const m = $("media"); if (!m) return; window.kMediaEl = m;
   const w = Math.round(m.offsetWidth || 420), h = Math.round(m.offsetHeight || 560);
   try { if (window.documentPictureInPicture) mediaWin = await documentPictureInPicture.requestWindow({ width: w, height: h }); } catch (e) { mediaWin = null; }
-  if (!mediaWin) { mediaWin = window.open("", "kairos-media", `popup=yes,width=${w},height=${h}`); if (!mediaWin) return toast("Pop-out was blocked by the browser"); mediaWin.document.title = "KAIROS · Media"; }
-  const d = mediaWin.document; [...document.querySelectorAll('link[rel="stylesheet"], style')].forEach((n) => d.head.appendChild(n.cloneNode(true)));
-  d.body.style.cssText = "margin:0;background:#0b0e14;overflow:hidden"; d.body.className = "mpop"; prefs.media.pop = true; m.classList.add("popped"); d.body.appendChild(m); mediaLook(); $("m-pop").title = "Put it back in KAIROS";
-  const back = () => { if (!mediaWin) return; mediaWin = null; document.body.appendChild(m); m.classList.remove("popped"); prefs.media.pop = false; mediaLook(); mediaUI(); $("m-pop").title = "Pop out into its own window (drag it to a side screen)"; };
-  mediaWin.addEventListener("pagehide", back); mediaWin.addEventListener("beforeunload", back); mediaWin.addEventListener("resize", fitVideo); }
+  if (!mediaWin) { mediaWin = window.open("", "kairos-media", `popup=yes,width=${w},height=${h}`); if (!mediaWin) return toast("Pop-out was blocked by the browser"); }
+  const d = mediaWin.document; d.title = "KAIROS · Media"; [...document.querySelectorAll('link[rel="stylesheet"], style')].forEach((n) => d.head.appendChild(n.cloneNode(true)));
+  d.body.style.cssText = "margin:0;overflow:hidden"; d.body.className = document.body.className + " mpop"; d.documentElement.className = document.documentElement.className;
+  prefs.media.pop = true; m.classList.add("popped"); d.body.appendChild(m); window.kMediaDoc = d; mediaLook(); const b = $("m-pop"); if (b) b.title = "Put it back in KAIROS";
+  mediaWin.addEventListener("pagehide", mediaBack); mediaWin.addEventListener("resize", fitVideo); clearInterval(mediaBack.t); mediaBack.t = setInterval(() => { if (mediaWin && mediaWin.closed) mediaBack(); }, 600); }
 $("m-pop").onclick = mediaPop;
 
 /* KING_GRIDLINES (Nov 11, King's "grid in background toggle"): Chart settings → Canvas → Grid lines (None / Both / Vertical / Horizontal) + strength, like Tradesea's Canvas tab */

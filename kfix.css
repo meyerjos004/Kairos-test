@@ -134,3 +134,25 @@ html.kz-desktop :is(#a-get,#s-get){display:none!important}
 /* KING_NOTETIP (Nov 28): the Reese hover tip was ivory on ivory in Onyx; now readable on every theme, and notes wrap */
 body #rhtip,body.ui2 #rhtip{background:var(--panel,#1a1917)!important;color:var(--txt,#ece8e0)!important;border:1px solid var(--edge,rgba(236,232,224,.12))!important;max-width:340px;white-space:normal;font-weight:500;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 #rhtip .rhn{font-weight:400}#rhtip .rhn span{color:var(--mut,#a7a196);margin-right:4px;font-weight:600}#rhtip>div+div{margin-top:6px}
+
+/* KING_YTLOOK (Nov 28): YouTube's own layout inside the Media window */
+.ytgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:20px 14px;padding:4px 2px 12px}
+.ytgrid .ytc{padding:0;gap:10px;border-radius:12px}.ytgrid .ytc:hover{background:none}
+.ytgrid .ytc .vt{border-radius:12px;background:var(--panel2)}.ytgrid .ytc:hover img{transform:none}
+.ytgrid .vc em{font:600 11.5px/1.2 var(--body);padding:2px 5px;border-radius:5px;background:rgba(0,0,0,.8);color:#fff}
+.ytgrid .vc em.ytlive{background:#cc0000;color:#fff;letter-spacing:.04em}
+.ytm{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.yav{flex:none;width:34px;height:34px;border-radius:50%;object-fit:cover;background:var(--panel2);display:grid;place-items:center;font:600 14px var(--body);color:var(--mut)}
+.ytx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ytgrid .ytc b,.ytgrid .ytsh b{font:600 14px/1.35 var(--body);color:var(--txt);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
+.ytgrid .ytc i,.ytgrid .ytsh i{font:400 12.5px/1.4 var(--body);color:var(--mut);font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ytshelf{grid-column:1/-1;padding:6px 0 4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.ytsh-h{display:flex;align-items:center;gap:8px;font:600 17px var(--body);color:var(--txt);margin:8px 0 12px}.ytsh-h svg{color:#ff0033}
+.ytsh-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(150px,170px);gap:12px;overflow-x:auto;padding-bottom:10px;scrollbar-width:thin}
+.ytgrid .ytsh{padding:0;gap:6px}.ytgrid .ytsh:hover{background:none}
+.ytgrid .ytsh .vt{aspect-ratio:9/16;border-radius:12px;background:var(--panel2)}
+.ytgrid .ytsh img{width:100%;height:100%;object-fit:cover}
+body.mpop #media{position:static!important;left:auto!important;top:auto!important;border-radius:0}
+body .ytgrid .vc{border:0!important;background:none!important;box-shadow:none!important;outline-offset:3px}
+body .ytgrid .vc .vt em{background:rgba(0,0,0,.8)!important;color:#fff!important}
+body .ytgrid .vc .vt em.ytlive{background:#cc0000!important}
