@@ -909,5 +909,6 @@ check("Nov 28g: sign-in handed over by device from the old address (only to KAIR
 check("Nov 28g: Forgot password on the sign-in card", "KING_FORGOTPW" in _src and "resetPasswordForEmail" in _src)
 check("Nov 28i: Reese hover tip readable + notes show his words", "KING_NOTETIP" in _src and "KING_NOTETIP" in _kf)
 check("Nov 28i: NY/Asia open skip works past weekends (no 25 h cap)", "KING_SKIPFIX" in _src)
+check("Nov 28j: skipping a playlist day shows what Reese did that day", "KING_PLREESE" in _src)
 check("Nov 28d: Get the app on TEST points at Kairos-test releases", '"Kairos-test" : "rewind"' in _src)
 print("PASS %d  FAIL %d" % (len(OK), len(FAIL))); print("\n".join("FAIL " + f for f in FAIL))

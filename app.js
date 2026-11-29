@@ -362,11 +362,12 @@ async function skipTo(hm, name) {
   pause(); if (!B["1m"].bars.length) return toast("Load a chart first"); toast("Skipping to the " + name + "…");
   // KING_SKIPFIX (King, Nov 28: "NY open skip doesn't work correctly"): with 15 s data each step is 15 s, so the old 6000-step cap gave up after ~25 h
   // (weekends, holidays). Now it runs until the first candle at or after that time on a later stretch, up to 10 days ahead, and yields to the screen now and then.
-  const t0 = loc(nowT()); let past = false;
-  for (let n = 0; n < 400000; n++) { const got = await stepFwd(false); if (got === false || got === undefined) break; const lt = loc(nowT()); if (lt - t0 > 10 * 86400) break;
+  const t0 = loc(nowT()); let past = false, why = "";
+  for (let n = 0; n < 400000; n++) { const got = await stepFwd(false); if (got === false || got === undefined) { why = "end"; break; } const lt = loc(nowT()); if (lt - t0 > 10 * 86400) break;
     if (lhm(lt) !== hm) past = true; if (n > 0 && (got.some((x) => lhm(loc(x.t)) === hm) || (past && lhm(lt) >= hm && lhm(lt) < hm.replace(/:(\d\d)$/, (m0, mm) => ":" + String(Math.min(59, +mm + 5)).padStart(2, "0"))))) break;
     if (n % 2000 === 1999) await new Promise((r) => setTimeout(r, 0)); }
-  rebuildAll(); panes.forEach((p) => p.chart.timeScale().scrollToRealTime()); toast("");
+  rebuildAll(); panes.forEach((p) => p.chart.timeScale().scrollToRealTime());
+  const lt = loc(nowT()); toast(why === "end" ? "No more chart data after " + fmt(lt).slice(0, 16) + " NY" : lhm(lt) === hm ? name + " · " + longDate(new Date(lt * 1000).toISOString().slice(0, 10)) : "Stopped at " + fmt(lt).slice(0, 16) + " NY (no " + name + " in the next 10 days of data)");
 }
 function hasFine(t, S = B) { const b = S["15s"].bars; let lo = 0, hi = b.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (b[m].t < t) lo = m + 1; else if (b[m].t >= t + 60) hi = m - 1; else return true; } return false; }
 function stepBack() {
@@ -3722,8 +3723,11 @@ function plDays(kind, n = 10) { const a = Date.UTC(2021, 1, 1), z = Date.UTC(202
 function plUI() { const P = prefs.pl, el = $("plpill"); if (!el) return; if (!P || !P.days || !P.days.length) { el.classList.add("hidden"); return; }
   el.classList.remove("hidden"); el.title = P.name + " playlist"; el.innerHTML = `${P.i + 1}/${P.days.length}<button class="pb" id="pl-next" title="Next session" ${P.i + 1 >= P.days.length ? "disabled" : ""}>▶</button><button class="pb" id="pl-x" title="End playlist">×</button>`;
   $("pl-next").onclick = () => plGo(P.i + 1); $("pl-x").onclick = () => { prefs.pl = null; savePrefs(); plUI(); }; }
-async function plGo(i) { const P = prefs.pl; if (!P || i >= P.days.length) return; if (pos.qty || orders.length) return toast("Close positions and cancel orders first"); P.i = i; savePrefs(); plUI();
-  $("start").value = P.days[i] + "T08:30"; await loadReplay(); toast(`▤ ${P.name}: session ${i + 1} of ${P.days.length}`); try { dpLabel(); } catch (e) {} }
+async function plGo(i) { const P = prefs.pl; if (!P || i >= P.days.length) return; if (pos.qty || orders.length) return toast("Close positions and cancel orders first"); const was = P.days[P.i]; P.i = i; savePrefs(); plUI();
+  $("start").value = P.days[i] + "T08:30"; await loadReplay(); toast(`Playlist: day ${i + 1} of ${P.days.length}`); try { dpLabel(); } catch (e) {}
+  // KING_PLREESE (King, Nov 28: "when you skip one, it doesn't display any of Reese's stuff"): skipping a day shows what Reese did on the day you left
+  try { if (was && was !== P.days[i] && prefs.reesePop !== false) { if (!reese.length) await loadReese(); const rs = reese.filter((r) => r.day === was); if (rs.length) { const sn = seen(); rs.forEach((r) => sn.add(r.day + "|" + r.session)); prefs.seenSess = [...sn]; savePrefs();
+      const first = rs.find((r) => r.dir) || rs[0]; reesePop(first); if (rs.length > 1) setTimeout(() => toast(`Reese has ${rs.length} entries on ${was}. All of them are in Learn → Reese log.`), 600); } } } catch (e) {} }
 $("plbtn") && ($("plbtn").onclick = (e) => { const r = e.target.getBoundingClientRect(), mk = (name, kind) => ({ t: name, f: () => { prefs.pl = { name, days: plDays(kind), i: 0 }; savePrefs(); plGo(0); } });
   menu([{ h: "Session playlist (10 days)" }, mk("Random days", "any"), mk("News days (CPI, jobs, FOMC)", "news"), mk("Mondays", "mon"), mk("Fridays", "fri"), prefs.pl ? "-" : null, prefs.pl ? { t: "End playlist", f: () => { prefs.pl = null; savePrefs(); plUI(); } } : null].filter(Boolean), r.left, r.bottom + 4); });
 setTimeout(() => { try { plUI(); } catch (e) {} }, 0);
