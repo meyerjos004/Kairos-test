@@ -2076,7 +2076,7 @@ function reeseCheck(prevLt, curLt) { if (prefs.reesePop === false) return;   // 
 
 /* Reese media: his Discord screenshots + what he said during that session (members-only bucket) */
 function reeseMedia(r, open) { const sh = r.shots || [], nt = tradeNotes(r); if (!sh.length && !nt.length) return "";
-  return `<details class="rmedia" ${open ? "open" : ""}><summary>His screenshots${nt.length ? " + what he said live" : ""}</summary>
+  return `<details class="rmedia" ${open ? "open" : ""}><summary>${sh.length ? "His screenshots" + (nt.length ? " + what he said live" : "") : "What he said live"}</summary>
     ${sh.length ? `<div class="rshots">${sh.map((p) => `<a target="_blank" rel="noopener" data-rp="${esc(p)}"><img alt="Reese screenshot" data-rp="${esc(p)}"></a>`).join("")}</div>` : ""}
     ${nt.length ? `<div class="rnotes">${nt.map((n) => `<div><span class="muted">${esc(n.t)}</span> ${esc(n.x)}</div>`).join("")}</div>` : ""}</details>`; }
 const rpCache = {};
@@ -2088,9 +2088,10 @@ function reesePop(r) {
   let verdict = "", xp = 0; if (r.dir) { const same = mine.filter((t) => t.dir === r.dir), opp = mine.filter((t) => t.dir === -r.dir);
     if (same.length) { verdict = "You took the same side as Reese."; xp = 50; } else if (opp.length) { verdict = "You traded the other way."; xp = 10; } else { verdict = r.result === "win" ? "You sat out a session he won. Look at what he saw." : "You sat out. He " + (r.result === "loss" ? "took a loss here." : "didn't make much."); xp = r.result === "loss" ? 25 : 0; } }
   else if (r.result === "journal") verdict = "Here's what Reese posted live this session. Compare it to what you saw.";
+  else if (r.result === "said") verdict = "Reese said in the chat that he traded this session, but didn't post a screenshot. Here are his words.";   // KING_REESESAID
   else verdict = "No trade from him here, just his plan. Did yours match?";
   if (xp) addXp(xp);
-  wideDlg(`<div class="rw-grid"><div>`+`<h3>Reese ${r.dir ? "traded" : r.result === "journal" ? "posted" : "planned"} this session</h3><div class="muted small">${r.day} · ${r.session} · ${r.symbol}</div>
+  wideDlg(`<div class="rw-grid"><div>`+`<h3>Reese ${r.result === "said" ? "said he traded" : r.dir ? "traded" : r.result === "journal" ? "posted" : "planned"} this session</h3><div class="muted small">${r.day} · ${r.session} · ${r.symbol}</div>
     ${r.dir ? `<div class="shrow"><span class="${r.dir > 0 ? "pos-up" : "pos-dn"}">${r.dir > 0 ? "Long" : "Short"}</span>${r.entry ? " @ " + px2(+r.entry) : ""}${r.exit ? " → " + px2(+r.exit) : ""} · <b>${r.result}</b></div>` : ""}
     <p class="small">${esc(r.summary)}</p>${(r.quotes || []).length ? `<div class="quotes">${r.quotes.slice(0, 4).map((q) => `<div>“${esc(q)}”</div>`).join("")}</div>` : ""}
     ${reeseMedia(r, true)}${r.video_url ? `<p><button class="small" data-vid="${esc((r.video_url.match(/([A-Za-z0-9_-]{11})/) || [])[1] || "")}" data-title="Reese · ${esc(r.day)} recap" onclick="playVid('${esc(r.video_url)}', 'Reese · ${esc(r.day)} ${r.video_start != null ? "· the trade" : "recap"}', ${+r.video_start || 0}, ${+r.video_end || 0})">▶ ${r.video_start != null ? "Watch this trade" : "Watch his recap"}</button>${r.video_start != null ? ` <button class="small ghost" onclick="playVid('${esc(r.video_url)}', 'Reese · ${esc(r.day)} recap')">Full video</button>` : ""}</p>` : ""}
@@ -4028,7 +4029,7 @@ function reeseFind(r) { const st = sessEnd(r) - (r.session === "NY" ? 7.5 * 3600
   if (te == null && r.entry) te = hit(st, +r.entry); if (tx == null && r.exit && te != null) tx = hit(te + 60, +r.exit); return { te, tx, st, z }; }
 function reeseClear() { drawings = drawings.filter((d) => !reeseIds.includes(d.id)); reeseIds = []; reeseMk = []; panes.forEach((p) => { p._mkk = null; csMarks(p); }); repaintAll(); const el = $("reesepanel"); if (el) el.remove(); }
 const RTRADE = /\b(long|short|buy|sell|entry|entered|stop|sl|tp|target|be|breakeven|partial|runner|r\b|rr|nq|es|mnq|mes|smt|fvg|ifvg|bpr|sweep|swept|liquidity|liq|high|low|open|close|bias|htf|ltf|1m|5m|15m|15s|1h|4h|daily|gap|level|candle|wick|displacement|cisd|po3|manip|pdh|pdl|asia|london|ny|session|news|cpi|fomc|nfp|pts|points|ticks|loss|win|trade|chart|setup|range|premium|discount|eq|orderblock|ob)\b|\d{4,5}(\.\d+)?/i;
-const tradeNotes = (r) => (r.notes || []).filter((n) => RTRADE.test(String(n.x || "")));   // KING_RNOTES (King, Nov 14): only show what he said about trading
+const tradeNotes = (r) => { const n = r.notes, L = Array.isArray(n) ? n : n && Array.isArray(n.list) ? n.list : []; return L.filter((x) => x && (n && n.said ? true : RTRADE.test(String(x.x || "")))); };   // KING_RNOTES2 (Nov 28): notes can be a list or {source, list}; "said" entries show every line   // KING_RNOTES (King, Nov 14): only show what he said about trading
 async function reeseOnChart(r) { reeseClear(); let p = panes[active] || panes[0]; if (!p) return;
   if (p.sec < 60) { await setPaneTf(p.i, "1m"); p = panes[p.i]; toast("Switched to 1m to show Reese's trade"); }   // KING_REESE1M: 15s/30s → 1m, centred on his entry
   const { te, tx } = reeseFind(r), sec = p.sec;
