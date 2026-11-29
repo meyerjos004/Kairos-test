@@ -1953,7 +1953,7 @@ async function stepUnit(ui = true, anim = 0) { const s = stepSec(), p = panes[ac
 /* ---------------- first-run tour + help ---------------- */
 function helpDlg() { const K = prefs.keys, rows = [["Play / pause", "Space"], ["Step forward / back", "→ / ←"], ["Buy / sell market", (K.buy + " / " + K.sell).toUpperCase()], ["Join bid / ask", (K.joinbid + " / " + K.joinask).toUpperCase()], ["Close / reverse", (K.close + " / " + K.reverse).toUpperCase()], ["Flatten / cancel all", (K.flatten + " / " + K.cancel).toUpperCase()],
     ["Trend / h-line / v-line / zone", (K.trend + " / " + K.hline + " / " + K.vline + " / " + K.rect).toUpperCase()], ["Long / short box", (K.long + " / " + K.short).toUpperCase()], ["Measure", K.measure.toUpperCase()], ["Cancel tool / deselect", "Esc"], ["Delete drawing", "Del"]];
-  dlg(`<h3>Help</h3><table class="bt">${rows.map(([a, b]) => `<tr><td>${a}</td><td><kbd>${b}</kbd></td></tr>`).join("")}</table><p class="tiny muted">Change hot keys in Settings. Right-click the chart, an order line, a drawing or the Scalp Pad for more options.</p>`, () => tour(0));
+  dlg(`<h3>Help</h3><table class="bt">${rows.map(([a, b]) => `<tr><td>${a}</td><td><kbd>${b}</kbd></td></tr>`).join("")}</table><p class="tiny muted">Change hot keys in Settings. Right-click the chart, an order line, a drawing or the Scalp Pad for more options.</p>`, () => kTour());
   const ok = $("dl-ok"); if (ok) ok.textContent = "Show the tour"; }
 
 /* ---------------- Utah prop firm tax estimate (2026 figures; estimate only) ---------------- */
@@ -3021,7 +3021,7 @@ function welcomeIntro(force) { if (document.getElementById("welcome")) return; c
   el.querySelector("#w-go").onclick = () => { const A = wAudio(); if (A && prefs.sound !== false) { A.ac.resume(); wScore(A); } el.classList.add("play");
     const RV = !!window.kReveal && !navigator.webdriver && !V094;
     setTimeout(() => el.classList.add("drop"), 3600); setTimeout(() => { const img = el.querySelector(".wlock"); if (RV) { img.style.display = "none"; kReveal(el, { sound: A && prefs.sound !== false ? A.ac : null }); } else img.src = "brand/kairos-intro.svg?d=" + Date.now(); }, 3600); setTimeout(() => el.classList.add("cta"), RV ? 8900 : 6200); };
-  if (el.querySelector("#w-skip")) el.querySelector("#w-skip").onclick = done; /* KING_NOSKIP (King, Nov 28): 1.0 has no skip, the tour always plays once */ el.querySelector("#w-tour").onclick = () => { done(); if (V094 || !kFlowDue("tour")) setTimeout(tour, 500); }; }
+  if (el.querySelector("#w-skip")) el.querySelector("#w-skip").onclick = done; /* KING_NOSKIP (King, Nov 28): 1.0 has no skip, the tour always plays once */ el.querySelector("#w-tour").onclick = () => { done(); if (V094) setTimeout(tour, 500); }; }   // KING_ONETOUR: in 1.0, done() -> kFlowTour plays the 1.0 tour when due, else goes on to setup
 function wFieldCol(a) { if (!document.body.classList.contains("ui2") || document.querySelector("#welcome.w094")) return `rgba(185,140,255,${a})`; if (!wFieldCol.c) { const d = document.createElement("i"); d.style.color = getComputedStyle(document.body).getPropertyValue("--ink") || "#888"; document.body.appendChild(d); wFieldCol.c = getComputedStyle(d).color.match(/[\d.]+/g).slice(0, 3).join(","); d.remove(); setTimeout(() => (wFieldCol.c = null), 4000); } return `rgba(${wFieldCol.c},${a})`; }
 function wField(cv) { const g = cv.getContext("2d"), D = Math.min(devicePixelRatio || 1, 2); let W, H, T = 0; const rs = () => { W = cv.width = innerWidth * D; H = cv.height = innerHeight * D; }; rs(); addEventListener("resize", rs);
   const fr = () => { if (!cv.isConnected) return; T += 0.004; g.clearRect(0, 0, W, H); const L = 36;
@@ -3029,6 +3029,8 @@ function wField(cv) { const g = cv.getContext("2d"), D = Math.min(devicePixelRat
       for (let x = 0; x <= W + 12; x += 12 * D) { const u = x / W, y = y0 + Math.sin(u * 6 + T * 3 + b * 4) * 14 * D + Math.sin(u * 2.2 - T * 1.7 + b * 9) * 22 * D; x ? g.lineTo(x, y) : g.moveTo(x, y); }
       g.strokeStyle = wFieldCol(a); g.lineWidth = D * 0.8; g.stroke(); } requestAnimationFrame(fr); }; requestAnimationFrame(fr); }
 
+/* KING_ONETOUR (King, Nov 28: "why is it doing this tour on 1.0?"): in 1.x every "show me the tour" opens the 1.0 tour; the old 13-step tour only plays inside the Beta 0.9.4 replay. */
+function kTour() { if (kRel1() && typeof releaseTour === "function") { view("trade"); return releaseTour(null, () => {}); } view("trade"); setTimeout(tour, 300); }
 /* onboarding tour: spotlight each real control, one short line each */
 const TOUR = [
   { sel: "#choosedates", t: "Pick any day", d: "Five years of real NQ and ES. Pick a date (or hit the dice for a mystery day) and it loads itself." },
@@ -3429,7 +3431,7 @@ $("s-fx").addEventListener("change", async (e) => { const C = fxCfg(), el = e.ta
   savePrefs(); });
 $("s-fx").addEventListener("click", async (e) => { const p = e.target.closest("[data-fxp]"), x = e.target.closest("[data-fxx]"); if (p) { const k = p.dataset.fxp; fxEvent(k, k === "hit_sl" ? -250 : 420); }
   if (x) { const k = x.dataset.fxx; await fxPut(k, null); fxHave[k] = false; if (fxCfg().slots[k]) delete fxCfg().slots[k].name; savePrefs(); fxUI(); } });
-$("s-intro").onclick = () => welcomeIntro(true); $("s-tour").onclick = () => { view("trade"); setTimeout(tour, 300); };
+$("s-intro").onclick = () => welcomeIntro(true); $("s-tour").onclick = () => kTour();
 $("s-sndfile").onchange = (e) => { const f = e.target.files[0]; if (!f) return; if (f.size > 300000) return toast("Max 300 KB"); const r = new FileReader(); r.onload = () => { try { localStorage.setItem("rw-snd", r.result); toast("Sound saved. Pick 'My sound' for any event."); tone("custom"); } catch (er) { toast("Couldn't save the sound on this device"); } }; r.readAsDataURL(f); };
 $("s-lockgo").onclick = async () => { let v = $("s-lock").value; if (v === "0") return; if (v === "custom") { v = await ask("Lock out for how many hours?", "3"); if (!v || !(+v > 0)) return; }
   const until = v === "day" ? new Date(new Date().setHours(23, 59, 0, 0)).getTime() : Date.now() + +v * 3600e3; if (!(await kAsk("Lock yourself out of trading until " + new Date(until).toLocaleString() + "? You can't undo this.", { ok: "Lock me out", danger: true }))) return;
@@ -4373,7 +4375,7 @@ function setupWizard(force) { if (document.getElementById("setupw")) return; if 
     el.innerHTML = `<div class="glass dlg pop swbox"><div class="sw-top"><span class="tiny muted">Setup · ${i} of ${SETUP_STEPS.length - 1}</span><div class="sw-dots">${SETUP_STEPS.slice(1).map((_, k) => `<i class="${k + 1 === i ? "on" : k + 1 < i ? "done" : ""}"></i>`).join("")}</div></div>
       <h3>${s}</h3>${h}<div class="row sw-btns"><button id="sw-skip" class="ghost">Skip setup</button><span style="flex:1"></span>${i > 1 ? '<button id="sw-back">Back</button>' : ""}<button id="sw-next" class="primary">${i === SETUP_STEPS.length - 1 ? "Done" : "Next"}</button></div></div>`;
     wire(); };
-  const close = () => { prefs.setupDone = APP_VERSION; savePrefs(); el.remove(); if (prefs.toured !== APP_VERSION && !kFlowForce && prefs.tourDone !== "1.0") setTimeout(() => { view("trade"); tour(); }, 500); else toast("You're set. Change any of this in Settings."); };   // KING_FLOW: intro → setup → tour → get the app
+  const close = () => { prefs.setupDone = APP_VERSION; savePrefs(); el.remove(); if (!kRel1() && prefs.toured !== APP_VERSION && !kFlowForce && prefs.tourDone !== "1.0") setTimeout(() => { view("trade"); tour(); }, 500); else toast("You're set. Change any of this in Settings."); };   // KING_FLOW: intro → setup → tour → get the app
   const wire = () => {
     $("sw-next").onclick = () => { if (i === 5 && $("sw-lots")) { prefs.lots = Math.max(1, +$("sw-lots").value || 1); } if (i === SETUP_STEPS.length - 1) return close(); i++; savePrefs(); body(); };
     if ($("sw-back")) $("sw-back").onclick = () => { i--; body(); }; $("sw-skip").onclick = close;
@@ -4705,7 +4707,7 @@ function cmdkList() { const L = [], add = (g, t, f, k) => L.push({ g, t, f, k: (
   add("Chart", "Indicators…", () => { view("trade"); $("indbtn").click(); }, "ema vwap rsi");
   add("Chart", "Chart settings…", () => { view("trade"); $("chartsetbtn").click(); }, "colors candles grid");
   add("Chart", "Pop out / dock favorites bar", () => { const b = $("favpop"); if (b) b.click(); }, "favorites toolbar");
-  add("Help", "Start the feature tour", () => { view("trade"); setTimeout(tour, 250); }, "tour guide");
+  add("Help", "Start the feature tour", () => kTour(), "tour guide");
   return L; }
 function cmdkOpen() { if (document.getElementById("cmdk")) return; const prev = document.activeElement;
   const el = document.createElement("div"); el.id = "cmdk"; el.innerHTML = `<div class="ck-box" role="dialog" aria-label="Quick actions"><input class="ck-in" placeholder="Type a page, timeframe, symbol, theme or action…" aria-label="Search actions" autocomplete="off"><div class="ck-list" role="listbox"></div><div class="ck-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> run</span><span><kbd>Esc</kbd> close</span></div></div>`;

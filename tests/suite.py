@@ -879,6 +879,7 @@ check("1.0 welcome has no Skip the tour button (only the 0.9.4 replay)", "KING_N
 check("Media pop-out: $ finds it, the pop button and closing put it back", "KING_POPFIX" in _src and "function mediaBack()" in _src and "window.kMediaDoc" in _src)
 check("YouTube looks like YouTube: channel pictures, views, a Shorts row", "KING_YTLOOK" in _src and "function ytRender(" in _src and "ytshelf" in open(ROOT + "/kfix.css").read())
 check("YouTube says it's connected", 'toast(ytConnect.again ? "YouTube is back on" : "YouTube connected")' in _src)
+check("1.x never plays the old 13-step tour outside the 0.9.4 replay", "KING_ONETOUR" in _src and "function kTour()" in _src and "() => tour(0));" not in _src)
 check("Swedish: language picker + side-by-side + word list", "KING_SWEDISH" in _src and "langCompare" in _src and os.path.exists(ROOT + "/i18n/sv.json") and "i18n.js?v=" in _ix)
 check("setup covers indicators, chat style, language", "KING_SETUP2" in _src)
 check("Frutiger Aero bubbles gone", "#atfx{display:none!important}" in open(ROOT + "/ui2-themes.css").read())
