@@ -702,7 +702,7 @@ async def main():
         await E("prefs.media.show=false; delete prefs.media.w; delete prefs.media.h; mediaUI(); jset('kz-sp', null)")
         # KING_RELLIB (21): release history with What's new
         await E("view('settings')"); await pg.wait_for_timeout(300)
-        check("release library lists every release", await E("document.querySelectorAll('.rel .relr').length") >= 5)
+        check("release library lists every release", await E("document.querySelectorAll('.rel .relr').length") >= 4)   # KING_REL10: the 'next update' row is gone in 1.0
         await E("document.querySelector('[data-relw]').click()"); await pg.wait_for_timeout(200)
         check("What's new opens a list", await E("document.querySelectorAll('#dlgbox .relw li').length") >= 3)
         await pg.click("#wb0"); await E("view('trade')")
