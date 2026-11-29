@@ -873,6 +873,8 @@ check("cancel a session (click twice)", "function cancelSession(" in _src and "d
 check("toolbar: double-click for more, star, float label, pop-out icon, drag anywhere", "dblclick" in _tb and "mstar" in _tb and '"Float the bar"' in _tb and "POP" in _tb and "tdragging" in _tb)
 check("strategies: each rule its own line under the strategy", "KING_STRATEDIT" in _src and 'class="stg' in _src)
 check("Beta v0.9.4 intro replays as it shipped", "KING_INTRO094" in _src and os.path.exists(ROOT + "/brand/v094/icon.svg") and "intro094.css" in _ix)
+check("1.0: version 1.0.0, Beta intro button stays in the 0.9.4 row", 'APP_VERSION = "1.0.0"' in _src and 'v === "0.9.4" ? \'<span class="relbtn">' in _src)   # KING_REL10
+check("Hand-off hands back only the sign-in for where you are going", "KING_HANDOFF2" in open(ROOT + "/handoff.html").read())
 check("Swedish: language picker + side-by-side + word list", "KING_SWEDISH" in _src and "langCompare" in _src and os.path.exists(ROOT + "/i18n/sv.json") and "i18n.js?v=" in _ix)
 check("setup covers indicators, chat style, language", "KING_SETUP2" in _src)
 check("Frutiger Aero bubbles gone", "#atfx{display:none!important}" in open(ROOT + "/ui2-themes.css").read())

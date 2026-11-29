@@ -9,7 +9,7 @@
   var OK = /^https:\/\/(app\.kairos|test\.kairos)\.meyerlabs\.dev\//, q = new URLSearchParams(location.search), back = q.get("back") || "https://app.kairos.meyerlabs.dev/", out = {};
   if (!OK.test(back) && !/^http:\/\/(localhost|127\.0\.0\.1|rw)(:\d+)?\//.test(back)) back = "https://app.kairos.meyerlabs.dev/";
   try {
-    var k = Object.keys(localStorage).filter(function (x) { return /^sb-[a-z0-9]+-auth-token$/.test(x); })[0];
+    var ref = /^https:\/\/test\.kairos\./.test(back) ? "cqetawiuvnwkmmcrluxj" : "ojmjhqzmkombxrqlknuw", k = "sb-" + ref + "-auth-token"; if (!localStorage.getItem(k)) k = null;   // KING_HANDOFF2: the old address can hold a TEST and a Live sign-in; hand back only the one for where you are going
     if (k) { var s = JSON.parse(localStorage.getItem(k)); s = (s && s.currentSession) || s; if (s && s.refresh_token) out.rt = s.refresh_token; if (s && s.user && s.user.email) out.em = s.user.email; }
     if (!out.em && localStorage.getItem("kz-email")) out.em = localStorage.getItem("kz-email");
   } catch (e) {}
