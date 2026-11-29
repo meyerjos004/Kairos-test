@@ -127,3 +127,7 @@ a.gdl{display:flex;align-items:center;justify-content:center;min-height:44px;fon
 body:has(#auth:not(.hidden)) :is(#favbar,#qzbar,#pad,#dock,#tfbar,#xpbar){display:none!important}
 /* KING_APPNOGET (Nov 28): inside the installed app there's nothing to "get" */
 html.kz-desktop :is(#a-get,#s-get){display:none!important}
+/* KING_FRESHRUN: TEST-only fresh account button on the sign-in card */
+.authcard .freshbtn{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;margin-top:10px;padding:10px 12px;border-radius:12px;border:1px dashed var(--edge);background:transparent;color:var(--txt);font-weight:500}
+.authcard .freshbtn span{font-size:12px;color:var(--mut);font-weight:400}
+#auth .linkbtn{background:none;border:0;padding:6px 0 0;color:var(--mut);font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer;align-self:center}

@@ -2070,7 +2070,7 @@ function reeseCheck(prevLt, curLt) { if (prefs.reesePop === false) return;   // 
 
 /* Reese media: his Discord screenshots + what he said during that session (members-only bucket) */
 function reeseMedia(r, open) { const sh = r.shots || [], nt = tradeNotes(r); if (!sh.length && !nt.length) return "";
-  return `<details class="rmedia" ${open ? "open" : ""}><summary>📸 His screenshots${nt.length ? " + what he said live" : ""}</summary>
+  return `<details class="rmedia" ${open ? "open" : ""}><summary>His screenshots${nt.length ? " + what he said live" : ""}</summary>
     ${sh.length ? `<div class="rshots">${sh.map((p) => `<a target="_blank" rel="noopener" data-rp="${esc(p)}"><img alt="Reese screenshot" data-rp="${esc(p)}"></a>`).join("")}</div>` : ""}
     ${nt.length ? `<div class="rnotes">${nt.map((n) => `<div><span class="muted">${esc(n.t)}</span> ${esc(n.x)}</div>`).join("")}</div>` : ""}</details>`; }
 const rpCache = {};
@@ -2080,9 +2080,9 @@ async function fillReeseShots(root) { const els = [...root.querySelectorAll("[da
 function reesePop(r) {
   const st = sessEnd(r) - (r.session === "NY" ? 7.5 * 3600 : 4.5 * 3600), mine = hist.filter((t) => loc(t.t_entry) >= st && loc(t.t_entry) < sessEnd(r) && (t.symbol === r.symbol || t.symbol.replace("M", "") === r.symbol.replace("M", "")));
   let verdict = "", xp = 0; if (r.dir) { const same = mine.filter((t) => t.dir === r.dir), opp = mine.filter((t) => t.dir === -r.dir);
-    if (same.length) { verdict = "✅ You took the same side as Reese."; xp = 50; } else if (opp.length) { verdict = "↔️ You traded the other way."; xp = 10; } else { verdict = r.result === "win" ? "👀 You sat out a session he won. Look at what he saw." : "🧘 You sat out. He " + (r.result === "loss" ? "took a loss here." : "didn't make much."); xp = r.result === "loss" ? 25 : 0; } }
-  else if (r.result === "journal") verdict = "📸 Here's what Reese posted live this session. Compare it to what you saw.";
-  else verdict = "📋 No trade from him here, just his plan. Did yours match?";
+    if (same.length) { verdict = "You took the same side as Reese."; xp = 50; } else if (opp.length) { verdict = "You traded the other way."; xp = 10; } else { verdict = r.result === "win" ? "You sat out a session he won. Look at what he saw." : "You sat out. He " + (r.result === "loss" ? "took a loss here." : "didn't make much."); xp = r.result === "loss" ? 25 : 0; } }
+  else if (r.result === "journal") verdict = "Here's what Reese posted live this session. Compare it to what you saw.";
+  else verdict = "No trade from him here, just his plan. Did yours match?";
   if (xp) addXp(xp);
   wideDlg(`<div class="rw-grid"><div>`+`<h3>Reese ${r.dir ? "traded" : r.result === "journal" ? "posted" : "planned"} this session</h3><div class="muted small">${r.day} · ${r.session} · ${r.symbol}</div>
     ${r.dir ? `<div class="shrow"><span class="${r.dir > 0 ? "pos-up" : "pos-dn"}">${r.dir > 0 ? "Long" : "Short"}</span>${r.entry ? " @ " + px2(+r.entry) : ""}${r.exit ? " → " + px2(+r.exit) : ""} · <b>${r.result}</b></div>` : ""}
@@ -2796,6 +2796,15 @@ function splash(force) {   // launch intro (Settings → "Intro animation when t
     setTimeout(() => { introOn = false; introWait.splice(0).forEach((f) => { try { f(); } catch (e) {} }); }, 250); };
   el.addEventListener("pointerdown", end); addEventListener("keydown", function k(e) { if (e.key === "Escape" || e.key === " " || e.key === "Enter") { removeEventListener("keydown", k); end(); } }); }
 const APP_VERSION = "0.9.4", APP_LABEL = "Beta";   // moved up so the release intro can read it at launch
+/* KING_FLOW2 (King, Nov 28): first open of 1.x = release video + title -> sign in -> "KAIROS 1.0" car welcome -> the 10-stop tour -> setup.
+   Each step shows once per person for 1.x (beta flags don't count). ?release=1 forces the whole chain for testing. */
+const kRel1 = () => /^1\./.test(APP_VERSION), kFlowForce = /[?&](release|fresh)=1\b/.test(location.search);
+function kFlowDue(k) { if (DEMO) return false; if (kFlowForce) return true; const v = String((k === "welcome" ? prefs.welcomed : k === "tour" ? prefs.tourDone : prefs.setupDone) || "");
+  if (!kRel1()) return k === "tour" ? false : !v; return !/^1\./.test(v); }
+function kFlowTour() { window.kFlowBusy = true; if (!kFlowDue("tour") || typeof releaseTour !== "function") return kFlowSetup();
+  const h = document.createElement("div"); h.id = "kflowtour"; document.body.appendChild(h);
+  releaseTour(h, () => { h.remove(); prefs.tourDone = "1.0"; prefs.toured = APP_VERSION; prefs.releaseSeen = "1.0"; savePrefs(); kFlowSetup(); }, { noCar: true }); }
+function kFlowSetup() { window.kFlowBusy = false; setTimeout(() => { try { profileSetup(); } catch (e) {} trySetup(); }, 400); }
 /* KING_RELEASE10 (Nov 16): the KAIROS 1.0 release intro. Plays once, the first time someone opens 1.x (no skipping), then lives in
    Settings → Intros & releases. A note from Josh comes first (that click also lets the video play with sound). The video ends on the
    KAIROS OS 1.0 title and holds there until the first click, then the 10-stop feature tour (releaseTour, coming), then the app. Test: add ?release=1 to the URL. */
@@ -2815,8 +2824,7 @@ function releaseIntro(replay) {
   let stage = "note", ended = false;
   const finish = () => { if (ended) return; ended = true;
     if (window.kairosPrank && !el._pranked) {   /* KING_FULLREPLAY (King, Nov 24): the Settings replay plays the whole intro too */ el._pranked = true; stage = "prank"; hint.hidden = true; return kairosPrank(() => { ended = false; stage = "hold"; finish(); }); }   // KING_PRANK
-    if (typeof releaseTour === "function") { stage = "tour"; hint.hidden = true; return releaseTour(el, () => { ended = false; stage = "hold"; finish2(); }); }   // the 10 stops plug in here (not built yet)
-    finish2(); };
+    finish2(); };   // KING_FLOW2 (King, Nov 28): the tour now comes after sign-in + the car (video+title -> sign in -> KAIROS 1.0 car -> tour -> setup)
   const finish2 = () => { if (!replay) { prefs.releaseSeen = "1.0"; savePrefs(); }
     el.classList.add("out"); try { vid.pause(); } catch (e) {} setTimeout(() => el.remove(), 800);
     setTimeout(() => { introOn = false; introWait.splice(0).forEach((f) => { try { f(); } catch (e) {} }); }, 300); };
@@ -2984,12 +2992,12 @@ function welcomeIntro(force) { if (document.getElementById("welcome")) return; c
   let nm = esc(((me && me.name) || (user && user.email) || "").split(/[@ ]/)[0]); if (/^(you|demo|guest|user)$/i.test(nm)) nm = "";   // KING_WELNAME (Nov 24): no "You, you're in."
   el.innerHTML = `<canvas class="wfield"></canvas><div class="wgate"><div class="wring"><i></i><i></i><i></i><img src="${V094 ? "brand/v094/icon.svg" : "icon.svg"}" alt=""></div><b>${nm ? nm.charAt(0).toUpperCase() + nm.slice(1) + ", you're in." : "You're in."}</b><button class="primary" id="w-go">Enter KAIROS</button><span>Sound on 🔊</span></div>
     <div class="wstage"><div class="wwel">${"Welcome to".split("").map((c, i) => `<span style="--d:${i * 0.06}s">${c === " " ? "&nbsp;" : c}</span>`).join("")}<em>…</em></div><img class="wlock" src="brand/kairos-intro.svg?w=${Date.now()}" alt="KAIROS OS Beta"><div class="wtag">Every session, back on the screen.</div><div class="wcta"><button class="primary" id="w-tour">Show me around</button><button class="ghost" id="w-skip">Skip the tour</button></div></div>`;
-  document.body.appendChild(el); wField(el.querySelector(".wfield"));
-  const done = () => { prefs.welcomed = APP_VERSION; savePrefs(); el.classList.add("out"); setTimeout(() => { el.remove(); setTimeout(() => profileSetup(), 400); }, 900); };   // KING_PROFILE: right after the welcome
+  document.body.appendChild(el); wField(el.querySelector(".wfield")); if (!V094) window.kFlowBusy = true;
+  const done = () => { prefs.welcomed = APP_VERSION; savePrefs(); el.classList.add("out"); setTimeout(() => { el.remove(); if (!V094) kFlowTour(); else setTimeout(() => profileSetup(), 400); }, 900); };   // KING_FLOW2: car -> tour -> setup   // KING_PROFILE: right after the welcome
   el.querySelector("#w-go").onclick = () => { const A = wAudio(); if (A && prefs.sound !== false) { A.ac.resume(); wScore(A); } el.classList.add("play");
     const RV = !!window.kReveal && !navigator.webdriver && !V094;
     setTimeout(() => el.classList.add("drop"), 3600); setTimeout(() => { const img = el.querySelector(".wlock"); if (RV) { img.style.display = "none"; kReveal(el, { sound: A && prefs.sound !== false ? A.ac : null }); } else img.src = "brand/kairos-intro.svg?d=" + Date.now(); }, 3600); setTimeout(() => el.classList.add("cta"), RV ? 8900 : 6200); };
-  el.querySelector("#w-skip").onclick = done; el.querySelector("#w-tour").onclick = () => { done(); setTimeout(tour, 500); }; }
+  el.querySelector("#w-skip").onclick = done; el.querySelector("#w-tour").onclick = () => { done(); if (V094 || !kFlowDue("tour")) setTimeout(tour, 500); }; }
 function wFieldCol(a) { if (!document.body.classList.contains("ui2") || document.querySelector("#welcome.w094")) return `rgba(185,140,255,${a})`; if (!wFieldCol.c) { const d = document.createElement("i"); d.style.color = getComputedStyle(document.body).getPropertyValue("--ink") || "#888"; document.body.appendChild(d); wFieldCol.c = getComputedStyle(d).color.match(/[\d.]+/g).slice(0, 3).join(","); d.remove(); setTimeout(() => (wFieldCol.c = null), 4000); } return `rgba(${wFieldCol.c},${a})`; }
 function wField(cv) { const g = cv.getContext("2d"), D = Math.min(devicePixelRatio || 1, 2); let W, H, T = 0; const rs = () => { W = cv.width = innerWidth * D; H = cv.height = innerHeight * D; }; rs(); addEventListener("resize", rs);
   const fr = () => { if (!cv.isConnected) return; T += 0.004; g.clearRect(0, 0, W, H); const L = 36;
@@ -3058,8 +3066,10 @@ const KZ_VIEW0 = (() => { try { return sessionStorage.getItem("kz-view"); } catc
 async function boot() {
   if (DEMO) { user = { id: "demo", email: "demo" }; const d = document.createElement("div"); d.className = "demo"; d.textContent = "DEMO · made-up prices · nothing is saved"; document.body.appendChild(d); }
   else {
-    const { data: { session } } = await sb.auth.getSession(); if (!session) { $("auth").classList.remove("hidden"); $("app").classList.add("hidden"); authReveal(); return; }
-    user = session.user; const { data: okm } = await sb.rpc("is_member");
+    if (/[?&]freshrun=1\b/.test(location.search) && !sessionStorage.getItem("kz-freshrun")) { sessionStorage.setItem("kz-freshrun", "1"); try { await sb.auth.signOut({ scope: "local" }); } catch (e) {} }   // KING_FRESHRUN: start the test run signed out
+    if (window.KZ_HANDOFF && window.KZ_HANDOFF.rt && !(await sb.auth.getSession()).data.session) { try { await sb.auth.refreshSession({ refresh_token: window.KZ_HANDOFF.rt }); } catch (e) {} window.KZ_HANDOFF.rt = null; }   // KING_HANDOFF: signed in on this device before
+    const { data: { session } } = await sb.auth.getSession(); if (!session) { try { const em = (window.KZ_HANDOFF && window.KZ_HANDOFF.em) || localStorage.getItem("kz-email"); if (em && !$("a-email").value) $("a-email").value = em; } catch (e) {} $("auth").classList.remove("hidden"); $("app").classList.add("hidden"); authReveal(); return; }
+    user = session.user; try { localStorage.setItem("kz-email", user.email || ""); } catch (e) {} const { data: okm } = await sb.rpc("is_member");
     if (!okm) { const { data: wl } = await sb.rpc("waitlisted"); if (wl) { location.href = "invite.html?in=1"; return; } $("auth").classList.remove("hidden"); $("a-msg").textContent = "Signed in as " + user.email + ", but this email isn't on the invite list yet. Ask King to add you."; return; }
     isAdmin = !!(await sb.rpc("is_admin")).data; $("vt-admin").classList.toggle("hidden", !isAdmin);
     const { data: fs } = await sb.from("features").select("key,enabled"); (fs || []).forEach((f) => (features[f.key] = f.enabled)); await loadPrefs();
@@ -3080,7 +3090,7 @@ async function boot() {
   const h = decodeURIComponent(location.hash || ""); if (h.startsWith("#notion=")) { history.replaceState(null, "", location.pathname); view("settings"); nmsg("Notion: " + h.slice(8)); }
   if (DEMO) { $("start").value = "2026-10-14T09:45"; await loadReplay(); for (let i = 0; i < 25; i++) await stepFwd(); }
   refresh(); fxLoadHave().then(fxUI).catch(() => {}); if ($("s-ver")) $("s-ver").textContent = `Beta · version ${APP_VERSION}${window.KAIROS_DESKTOP ? " · desktop app " + window.KAIROS_DESKTOP.version : ""}. 1.0 is the full release.`;
-  const qp = new URLSearchParams(location.search); if (qp.has("reveal") && window.kReveal) setTimeout(revealTest, 400); if (qp.has("welcome") || (!DEMO && !prefs.welcomed)) afterIntro(() => setTimeout(() => welcomeIntro(), DEMO ? 300 : 600)); else if (qp.has("tour")) setTimeout(tour, 600);
+  const qp = new URLSearchParams(location.search); if (qp.has("reveal") && window.kReveal) setTimeout(revealTest, 400); if (qp.has("welcome") || kFlowDue("welcome")) afterIntro(() => setTimeout(() => welcomeIntro(), DEMO ? 300 : 600)); else if (kFlowDue("tour")) afterIntro(() => setTimeout(kFlowTour, 600)); else if (qp.has("tour")) setTimeout(tour, 600);   // KING_FLOW2
   else if (!DEMO && me && !me.username && !prefs.psLater) setTimeout(() => profileSetup(), 4000);   // friends who already went through the welcome get it once too
   sameScreen();
 }
@@ -4331,7 +4341,7 @@ function setupWizard(force) { if (document.getElementById("setupw")) return; if 
     el.innerHTML = `<div class="glass dlg pop swbox"><div class="sw-top"><span class="tiny muted">Setup · ${i} of ${SETUP_STEPS.length - 1}</span><div class="sw-dots">${SETUP_STEPS.slice(1).map((_, k) => `<i class="${k + 1 === i ? "on" : k + 1 < i ? "done" : ""}"></i>`).join("")}</div></div>
       <h3>${s}</h3>${h}<div class="row sw-btns"><button id="sw-skip" class="ghost">Skip setup</button><span style="flex:1"></span>${i > 1 ? '<button id="sw-back">Back</button>' : ""}<button id="sw-next" class="primary">${i === SETUP_STEPS.length - 1 ? "Done" : "Next"}</button></div></div>`;
     wire(); };
-  const close = () => { prefs.setupDone = APP_VERSION; savePrefs(); el.remove(); if (prefs.toured !== APP_VERSION) setTimeout(() => { view("trade"); tour(); }, 500); else toast("You're set. Change any of this in Settings."); };   // KING_FLOW: intro → setup → tour → get the app
+  const close = () => { prefs.setupDone = APP_VERSION; savePrefs(); el.remove(); if (prefs.toured !== APP_VERSION && !kFlowForce && prefs.tourDone !== "1.0") setTimeout(() => { view("trade"); tour(); }, 500); else toast("You're set. Change any of this in Settings."); };   // KING_FLOW: intro → setup → tour → get the app
   const wire = () => {
     $("sw-next").onclick = () => { if (i === 5 && $("sw-lots")) { prefs.lots = Math.max(1, +$("sw-lots").value || 1); } if (i === SETUP_STEPS.length - 1) return close(); i++; savePrefs(); body(); };
     if ($("sw-back")) $("sw-back").onclick = () => { i--; body(); }; $("sw-skip").onclick = close;
@@ -4353,7 +4363,7 @@ function setupWizard(force) { if (document.getElementById("setupw")) return; if 
     if ($("sw-spot")) $("sw-spot").onclick = () => { prefs.setupDone = APP_VERSION; savePrefs(); try { spConnect(); } catch (e) { toast(e.message); } };
   };
   body(); }
-function trySetup() { if (prefs.setupDone || DEMO) return; if (!user || document.getElementById("welcome") || document.getElementById("psetup")) return setTimeout(trySetup, 1500); setupWizard(); }   // KING_SETUPAFTERAUTH (Nov 24): never over the sign-in card
+function trySetup() { if (DEMO || !kFlowDue("setup")) return; if (!user || window.kFlowBusy || document.querySelector("#welcome, #psetup, #krel, #kflowtour, #kprank, #auth:not(.hidden)")) return setTimeout(trySetup, 1500); setupWizard(true); }   // KING_FLOW2: after car + tour   // KING_SETUPAFTERAUTH (Nov 24): never over the sign-in card
 setTimeout(trySetup, 4000);
 
 /* KING_PROFILE2 (King, Nov 14): profile = avatar frame (unlocks by level), animated banner, title, badges, name effect (12, unlocks by level),
@@ -4861,7 +4871,7 @@ ui2Apply(); setTimeout(ui2Apply, 1500); setTimeout(ui2Apply, 4000);
 })();
 /* KING_TOUR10 (King, Nov 14 layout; Nov 23: plain click-through pages): the KAIROS 1.0 feature tour. A note from Josh, ten stops, then the app.
    Forced the first time (the release intro calls it with its host: no close, no Esc); from Settings → "Take the tour" it can be closed any time. */
-window.releaseTour = function (host, done) {
+window.releaseTour = function (host, done, opts) {   // opts.noCar (KING_FLOW2): the car already played before the tour
   const forced = !!host, I = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
   const STOPS = [
     ["Reese in the app", "Learn from the trader whose model KAIROS is built around.", I('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1.2-3.6 4-5.5 7-5.5s5.8 1.9 7 5.5"/>'),
@@ -4904,7 +4914,7 @@ window.releaseTour = function (host, done) {
   /* KING_TOURORDER (King, Nov 24): the 1.0 intro = note → Frutiger Aero video into orbit → 1.0 title → paywall prank → 10 stops → the drift car, then the app.
      From the intro ("Open KAIROS" on the last page) the full drift-car reveal plays as the finale; from Settings the tour just closes. */
   const close = () => {
-    if (!forced || !window.kReveal || el.dataset.car) return finishTour();
+    if (!forced || !window.kReveal || el.dataset.car || (opts && opts.noCar)) return finishTour();
     el.dataset.car = "1"; removeEventListener("keydown", key); el.innerHTML = ""; el.classList.add("rtcar");
     let ended = false; const end = () => { if (ended) return; ended = true; setTimeout(finishTour, 1100); };
     kReveal(el, { sound: prefs.sound === false ? null : 1, onEnd: end }); setTimeout(end, 9000);   // safety: never stuck on the car
@@ -4947,4 +4957,31 @@ if (new URLSearchParams(location.search).has("tour10f")) setTimeout(() => { cons
   window.kPrefsPull = pull;
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pull(); });
   window.addEventListener("focus", pull); setInterval(() => { if (document.visibilityState === "visible") pull(); }, 60000);
+})();
+
+/* KING_FRESHRUN (King, Nov 28: "make a test account that resets every time we use it so we can go through everything 100%"). TEST only.
+   Sign-in card -> "Use the fresh test account": the server wipes that account (trades, sessions, settings, profile, chats...) and signs you in,
+   then the whole first-open chain runs: KAIROS 1.0 car -> tour -> name -> setup. Start a full run at ?release=1&freshrun=1 (video first). */
+(() => { if (!(window.REWIND && REWIND.test)) return; const card = document.querySelector("#auth .authcard"); if (!card || document.getElementById("a-fresh")) return;
+  const b = document.createElement("button"); b.id = "a-fresh"; b.type = "button"; b.className = "freshbtn"; b.innerHTML = "Use the fresh test account<span>Resets every time you use it. Test site only.</span>";
+  const msg = $("a-msg"); card.insertBefore(b, msg);
+  b.onclick = async () => { b.disabled = true; b.firstChild.textContent = "Resetting the test account..."; try {
+      const { data, error } = await sb.functions.invoke("fresh-run", { body: {} }); if (error || !data || !data.token_hash) throw new Error((data && data.error) || (error && error.message) || "no answer");
+      const v = await sb.auth.verifyOtp({ token_hash: data.token_hash, type: "magiclink" }); if (v.error) throw v.error;
+      try { Object.keys(localStorage).filter((k) => /^(kz-|rw-)/.test(k)).forEach((k) => localStorage.removeItem(k)); sessionStorage.removeItem("kz-freshrun"); } catch (e) {}
+      location.replace(location.pathname + "?fresh=1");
+    } catch (e) { b.disabled = false; b.firstChild.textContent = "Use the fresh test account"; msg.textContent = "Fresh test account: " + (e.message || e); } };
+})();
+
+/* KING_FORGOTPW (Nov 28): "Forgot password?" on the sign-in card. Sends a reset link to the email in the box; opening that link brings you
+   back here with a box to set a new password. */
+(() => { const f = document.getElementById("a-forgot"); if (!f) return;
+  f.onclick = async () => { const em = ($("a-email").value || "").trim(), msg = $("a-msg"); if (!/@/.test(em)) { msg.textContent = "Type your email above first, then tap Forgot password."; $("a-email").focus(); return; }
+    f.disabled = true; const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname }); f.disabled = false;
+    msg.textContent = error ? "Couldn't send the reset email: " + error.message : "Check " + em + " for a link to set a new password."; };
+  sb.auth.onAuthStateChange((ev) => { if (ev !== "PASSWORD_RECOVERY") return;
+    const ask = () => wideDlg(`<h3>Set a new password</h3><p class="small muted">8 characters or more.</p><input id="pw-new" type="password" autocomplete="new-password" placeholder="New password" style="width:100%">`,
+      [{ t: "Save", primary: true, f: async () => { const p = ($("pw-new").value || ""); if (p.length < 8) { toast("At least 8 characters"); return setTimeout(ask, 50); }
+          const { error } = await sb.auth.updateUser({ password: p }); if (error) { toast(error.message); return setTimeout(ask, 50); } toast("Password saved. You're signed in."); setTimeout(() => location.replace(location.pathname), 800); } }]);
+    setTimeout(ask, 300); });
 })();
