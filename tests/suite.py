@@ -875,6 +875,7 @@ check("strategies: each rule its own line under the strategy", "KING_STRATEDIT" 
 check("Beta v0.9.4 intro replays as it shipped", "KING_INTRO094" in _src and os.path.exists(ROOT + "/brand/v094/icon.svg") and "intro094.css" in _ix)
 check("1.0: version 1.0.0, Beta intro button stays in the 0.9.4 row", 'APP_VERSION = "1.0.0"' in _src and 'v === "0.9.4" ? \'<span class="relbtn">' in _src)   # KING_REL10
 check("Hand-off hands back only the sign-in for where you are going", "KING_HANDOFF2" in open(ROOT + "/handoff.html").read())
+check("1.0 welcome has no Skip the tour button (only the 0.9.4 replay)", "KING_NOSKIP" in _src)
 check("Swedish: language picker + side-by-side + word list", "KING_SWEDISH" in _src and "langCompare" in _src and os.path.exists(ROOT + "/i18n/sv.json") and "i18n.js?v=" in _ix)
 check("setup covers indicators, chat style, language", "KING_SETUP2" in _src)
 check("Frutiger Aero bubbles gone", "#atfx{display:none!important}" in open(ROOT + "/ui2-themes.css").read())
