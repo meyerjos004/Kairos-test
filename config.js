@@ -7,12 +7,12 @@
     test: true,
     url: "https://cqetawiuvnwkmmcrluxj.supabase.co",
     key: "sb_publishable_lpyZu3BGBfMRHRzEqLmqXw_VbxFAN5U",
-    spotify: "7ebb4e11f8a94637b0529753f6f0c51b", google: "795918612368-qjpjfhvkvq68bsq9lfarmpqr06p8n70g.apps.googleusercontent.com",
+    spotify: "7ebb4e11f8a94637b0529753f6f0c51b", google: "795918612368-idq3mt08bq0hgrk2uaeqdkn3v7od2d3t.apps.googleusercontent.com",
   } : {
     url: "https://ojmjhqzmkombxrqlknuw.supabase.co",
     key: "sb_publishable_Omp2Vf0fZPRPlVxVz27O-Q_IXtx-38j",
     spotify: "7ebb4e11f8a94637b0529753f6f0c51b",   // Spotify app Client ID (public). Each person signs into their own Spotify.
-    google: "795918612368-qjpjfhvkvq68bsq9lfarmpqr06p8n70g.apps.googleusercontent.com",    // Google OAuth Client ID (public). Each person signs into their own YouTube.
+    google: "795918612368-idq3mt08bq0hgrk2uaeqdkn3v7od2d3t.apps.googleusercontent.com",    // Google OAuth Client ID (public). Each person signs into their own YouTube.
   };
   if (window.KAIROS_DESKTOP || /Electron/.test(navigator.userAgent) || matchMedia("(display-mode: standalone)").matches) document.documentElement.classList.add("kz-desktop");   // KING_APPNOGET
   // KING_HANDOFF: a device that isn't signed in on this address bounces once to the old address, which hands back the sign-in it remembers.
