@@ -8,11 +8,11 @@
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0a0a0d"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="KAIROS TEST"><link rel="apple-touch-icon" href="icon.svg?v=red">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@200;300;400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=12011628">
-<link rel="stylesheet" href="ui2-recolor.css?v=12011628"><link rel="stylesheet" href="ui2.css?v=12011628"><link rel="stylesheet" href="ui2-light.css?v=12011628"><link rel="stylesheet" href="ui2-accent.css?v=12011628"><link rel="stylesheet" href="ui2-ivory.css?v=12011628"><link rel="stylesheet" href="ui2-skins.css?v=12011628"><link rel="stylesheet" href="ui2-finish.css?v=12011628"><link rel="stylesheet" href="ui2-themes.css?v=12011628">
-<link rel="stylesheet" href="friends3.css?v=12011628">
-<link rel="stylesheet" href="kfix.css?v=12011628">
-<link rel="stylesheet" href="intro094.css?v=12011628">
+<link rel="stylesheet" href="style.css?v=12011652">
+<link rel="stylesheet" href="ui2-recolor.css?v=12011652"><link rel="stylesheet" href="ui2.css?v=12011652"><link rel="stylesheet" href="ui2-light.css?v=12011652"><link rel="stylesheet" href="ui2-accent.css?v=12011652"><link rel="stylesheet" href="ui2-ivory.css?v=12011652"><link rel="stylesheet" href="ui2-skins.css?v=12011652"><link rel="stylesheet" href="ui2-finish.css?v=12011652"><link rel="stylesheet" href="ui2-themes.css?v=12011652">
+<link rel="stylesheet" href="friends3.css?v=12011652">
+<link rel="stylesheet" href="kfix.css?v=12011652">
+<link rel="stylesheet" href="intro094.css?v=12011652">
 <script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/motion@14.12.0/dist/motion.js"></script>
@@ -66,7 +66,7 @@ if(L&&/\bui2\b/.test(L.c)&&!navigator.webdriver)document.documentElement.classLi
     <div class="kv"><label>DD left</label><b id="ddl">—</b></div>
     <div class="status" id="status">Active</div><button id="fxtop" class="fxtop" title="Send feedback: a fix or an idea">Feedback</button>
     <div class="grp replay">
-      <input id="start" type="datetime-local" title="Start (New York time)" class="hidden"><button id="choosedates" class="dpbtn" title="Choose dates">📅 <span>Choose dates</span></button>
+      <input id="start" type="datetime-local" title="Start (New York time)" class="hidden"><button id="choosedates" class="dpbtn" title="Choose dates"><svg class="cdic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span id="cd-lbl">Choose dates</span></button>
       <button id="go" class="primary small hidden" title="Load">Load</button>
       <div class="seg"><button id="back" title="Step back (←)">⏮</button><button id="play" title="Play / pause (space)">▶</button><button id="step" title="Step one bar (→)">⏭</button></div>
       <!-- KING_NOSKIPBTN (King, Nov 21): SKIP button removed --><div class="seg skips"><button id="skipny" title="Skip to the next NY open (9:30 New York)">NY open</button><button id="skipasia" title="Skip to the next Asia open (20:00 New York)">Asia open</button></div>
@@ -385,7 +385,7 @@ if(L&&/\bui2\b/.test(L.c)&&!navigator.webdriver)document.documentElement.classLi
 </div>
 <!-- floating scalp pad -->
 <div id="pad" class="pad hidden">
-  <div class="padbar" id="padbar"><span class="pt">Scalp</span><b id="padsym"></b><button id="padmore" class="pb" title="More: bid/ask, presets, close, reverse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button><button id="padx" class="pb" title="Dock (hide)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 15h16"/></svg></button></div>
+  <div class="padbar" id="padbar"><span class="pt">Scalp</span><b id="padsym"></b><button id="padpop" class="pb" title="Pop the scalp pad out into its own card" aria-label="Pop out the scalp pad"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button><button id="padmore" class="pb" title="More: bid/ask, presets, close, reverse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg></button><button id="padx" class="pb" title="Dock (hide)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 15h16"/></svg></button></div>
   <div class="padbody">
     <div class="prow" data-pg="buysell"><button id="pbuy" class="buy" title="Buy market (B)">Buy</button><div class="qstep"><button id="qdn" aria-label="Fewer contracts">−</button><b id="qn">1</b><span>lots</span><button id="qup" aria-label="More contracts">+</button></div><button id="psell" class="sell" title="Sell market (S)">Sell</button></div>
     <div class="prow2" data-pg="joinba"><button id="pjb" title="Join bid (J)">Join bid</button><button id="pja" title="Join ask (A)">Join ask</button></div>
@@ -448,7 +448,7 @@ if(L&&/\bui2\b/.test(L.c)&&!navigator.webdriver)document.documentElement.classLi
    <section data-csp="sync" class="hidden" data-moved="KING_LAYOUT2"><h4>Sync across charts</h4><div class="chips"><label class="ck" title="On: every chart shows the symbol you trade. Off: charts 2+ can each show their own symbol (click the symbol name on a chart)."><input type="checkbox" id="cs-ssym"> Symbol</label><label class="ck"><input type="checkbox" id="cs-sint"> Interval</label><label class="ck"><input type="checkbox" id="cs-scross" checked> Crosshair</label><label class="ck"><input type="checkbox" id="cs-stime" checked> Time (scroll together)</label><label class="ck"><input type="checkbox" id="cs-srange" checked> Date range buttons</label></div></section>
   </div></div>
   <div class="csfoot"><span class="csfl"><select id="cs-tpl"><option value="">Template</option><option value="__save">Save as template…</option><option value="__def">Reset to default</option></select></span><button id="cs-all" class="small">Apply to all</button><button id="cs-cancel" class="small">Cancel</button><button id="cs-save" class="primary small">OK</button></div></div></div>
-<div id="favbar" class="favbar hidden"><div class="fgrip" id="favgrip" title="Drag to move">⋮⋮</div><div class="fbreplay"></div><div class="fbtools"></div><button class="fbpop" id="favpop" title="Pop out the favorites bar" aria-label="Pop out the favorites bar"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button></div>
+<div id="replaybar" class="favbar replaybar hidden"><div class="fgrip" id="rbgrip" title="Drag to move">⋮⋮</div><div class="fbreplay"></div></div><div id="favbar" class="favbar hidden"><div class="fgrip" id="favgrip" title="Drag to move">⋮⋮</div><div class="fbtools"></div><button class="fbpop" id="favpop" title="Pop out the favorites bar" aria-label="Pop out the favorites bar"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button></div>
 <div id="qzbar" class="qzbar hidden"><div class="qzq">Taking dis? or fade it? <span id="qz-clock" class="qzclock hidden"></span></div><div class="qzd" id="qz-desc"></div><div class="row"><button id="qz-take" class="buy">Take it</button><button id="qz-fade" class="sell">Fade it</button></div><div class="qzr hidden" id="qz-res"></div><div class="row hidden" id="qz-next"><button id="qz-more" class="primary">Next setup</button><button id="qz-stop" class="ghost">Stop</button></div></div>
 <div id="tour" class="tour hidden"><div class="tour-hole" id="tourhole"></div><div class="tour-card" id="tourcard"></div></div>
 <div id="review" class="review hidden"></div>
@@ -456,17 +456,17 @@ if(L&&/\bui2\b/.test(L.c)&&!navigator.webdriver)document.documentElement.classLi
 <div id="dlg" class="dlgwrap hidden"><div class="glass dlg pop" id="dlgbox"></div></div>
 <div id="toast" class="toast glass hidden"></div>
 <footer class="tiny muted hidden-trade" id="foot">Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> · practice tool, not financial advice</footer>
-<script src="config.js?v=12011628"></script>
-<script src="reveal.js?v=12011628"></script><script src="k3d.js?v=12011628"></script><script src="kicons.js?v=12011628"></script>
-<script src="app.js?v=12011628"></script>
-<script src="journal.js?v=12011628"></script>
-<script src="bots.js?v=12011628"></script>
-<script src="prank.js?v=12011628"></script>
-<script src="tourdemo.js?v=12011628"></script>
-<script src="friends3.js?v=12011628"></script>
-<script src="notes.js?v=12011628"></script>
-<script src="lookup.js?v=12011628"></script>
-<script src="toolbar2.js?v=12011628"></script>
-<script src="i18n.js?v=12011628"></script>
+<script src="config.js?v=12011652"></script>
+<script src="reveal.js?v=12011652"></script><script src="k3d.js?v=12011652"></script><script src="kicons.js?v=12011652"></script>
+<script src="app.js?v=12011652"></script>
+<script src="journal.js?v=12011652"></script>
+<script src="bots.js?v=12011652"></script>
+<script src="prank.js?v=12011652"></script>
+<script src="tourdemo.js?v=12011652"></script>
+<script src="friends3.js?v=12011652"></script>
+<script src="notes.js?v=12011652"></script>
+<script src="lookup.js?v=12011652"></script>
+<script src="toolbar2.js?v=12011652"></script>
+<script src="i18n.js?v=12011652"></script>
 </body>
 </html>

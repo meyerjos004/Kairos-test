@@ -299,7 +299,11 @@ const nowT = () => cursorT;
 async function loadReplay() { try { execs.length = 0; } catch (e) {} if (duel && duel.fin) { duel = null; try { livePill(); } catch (e) {} }   // KING_DUEL: a finished 1v1 clears when you load anything else
   pause(); if (pos.qty || orders.length || busyElsewhere()) return toast("Close positions and cancel orders first (on every chart)");
   for (const k of Object.keys(CTX)) delete CTX[k];
-  sym = $("sym").value; prefs.syms = prefs.syms || []; if (!(prefs.sync && prefs.sync.sym)) { prefs.syms[active] = sym; panes.forEach((p) => { if (!prefs.syms[p.i]) prefs.syms[p.i] = sym; }); } inst = INST[sym]; need15 = lock15 || panes.some((p) => paneSec(p.i) < 60);
+  // KING_SYMDEF (King, Dec 1: a random week started the left chart on ES and the right on MNQ): every chart keeps ITS saved symbol (default MNQ left,
+  // MES right, saved between sessions). Only picking a symbol yourself changes it; dates loaded from friends, Reese or challenges no longer swap them.
+  prefs.syms = prefs.syms || []; if (!prefs.syms[0]) prefs.syms[0] = "MNQ"; if (!prefs.syms[1]) prefs.syms[1] = "MES";
+  if (!(prefs.sync && prefs.sync.sym)) { if (loadReplay.pick) prefs.syms[active] = $("sym").value; panes.forEach((p) => { if (!prefs.syms[p.i]) prefs.syms[p.i] = p.i % 2 ? "MES" : "MNQ"; }); $("sym").value = prefs.syms[active] || "MNQ"; }
+  loadReplay.pick = false; sym = $("sym").value; inst = INST[sym]; need15 = lock15 || panes.some((p) => paneSec(p.i) < 60);
   const s = $("start").value; if (!s) return toast("Pick a start date and time"); if (!DEMO && !blind) { prefs.lastStart = s; prefs.lastSym = $("sym").value; savePrefs(); } const t0 = nyToUtc(s), ym = ymOf(t0);
   olderEnd = false; toast("Loading " + sym + "…"); months = new Set([-6, -5, -4, -3, -2, -1, 0, 1].map((k) => addM(ym, k)));   // KING_6MO: 6 months of history behind the start
   for (const tf of ["1m", "15s"]) { B[tf].bars = []; B[tf].i = -1; if (tf === "15s" && !need15) continue; B[tf].bars = (await Promise.all(tfMonths(tf).map((m) => loadMonth(inst.data, tf, m)))).flat().sort((a, b) => a.t - b.t); }
@@ -313,7 +317,7 @@ async function loadReplay() { try { execs.length = 0; } catch (e) {} if (duel &&
   hist = []; lock = null; alerts = []; rebuildAll(); drawAlerts();
   { const ev = (prefs.notif || {}).news === false ? [] : econOn(new Date(loc(t0) * 1000).toISOString().slice(0, 10)); if (ev.length) setTimeout(() => toast("📅 News today: " + ev.map((e) => `${e.name} ${e.hm} ET`).join(", ")), 900); } panes.forEach((p) => p.chart.timeScale().scrollToRealTime()); toast(""); prefs.sym = sym; savePrefs();
   try { if (!builtOnce) buildFx(true); builtOnce = true; } catch (e) {}   // KING_STARTFX + KING_FXONCE (Nov 14): the cursor build only plays when the site loads, never on replay-from-candle, take/fade, setups or date picks
-  panes.forEach((p) => { try { p.chart.priceScale("right").applyOptions({ autoScale: true }); if (loadReplay.center) { const r = p.chart.timeScale().getVisibleLogicalRange(); if (r) p.chart.timeScale().scrollToPosition((r.to - r.from) / 2, false); } } catch (e) {} }); loadReplay.center = false;   // KING_SNAP
+  panes.forEach((p) => { try { autoOn(p); if (loadReplay.center) { const r = p.chart.timeScale().getVisibleLogicalRange(); if (r) p.chart.timeScale().scrollToPosition((r.to - r.from) / 2, false); } } catch (e) {} }); loadReplay.center = false;   // KING_SNAP
 }
 async function ensure15() {   // a pane switched to 15s/30s mid-session: load 15s data without resetting the session
   need15 = true; if (B["15s"].bars.length || !B["1m"].bars.length) return;
@@ -436,11 +440,12 @@ document.addEventListener("keydown", (e) => {
 // KING_TFCENTER (Josh, Nov 13): changing interval keeps your place. The moment in the middle of the chart stays in the
 // middle (same width in bars), like TradingView. If you were parked at the live edge you stay there. Settings toggle: keepC.
 function tfAnchor(p) { try { const n = p.candles.length, r = p.chart.timeScale().getVisibleLogicalRange(); if (!n || !r) return null; const w = r.to - r.from;
-  const c = Math.min((r.from + r.to) / 2, n - 1), k = Math.max(0, Math.min(n - 1, Math.round(c))); return { t: p.candles[k].time + p.sec / 2, w }; } catch (e) { return null; } }   // KING_TFCENTER (Nov 14): always keep the centre candle's time, even at the live edge
+  // KING_TFRIGHT (King, Dec 1: going down a timeframe landed way before the current price): keep the RIGHT-MOST candle on screen, not the centre one
+  const k = Math.max(0, Math.min(n - 1, Math.floor(r.to - 0.5))); if (k >= n - 1) return { live: true, w: Math.max(60, Math.min(160, w)), off: Math.max(3, r.to - (n - 1)) }; return { t: p.candles[k].time + p.sec / 2, w, right: true }; } catch (e) { return null; } }   // KING_TFCENTER (Nov 14): always keep the centre candle's time, even at the live edge
 function tfRestore(p, a) { if (!a || p.dead || !p.candles.length) return; try { const ts = p.chart.timeScale(), n = p.candles.length;
   if (a.live) { const to = n - 1 + Math.max(0, a.off); ts.setVisibleLogicalRange({ from: to - a.w, to }); return; }
   let lo = 0, hi = n - 1, k = 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (p.candles[m].time <= a.t) { k = m; lo = m + 1; } else hi = m - 1; }   // the new candle covering that time
-  const w = Math.max(60, Math.min(160, a.w)); ts.setVisibleLogicalRange({ from: k - w / 2, to: k + w / 2 }); p.chart.priceScale("right").applyOptions({ autoScale: true }); } catch (e) {} }   // KING_TFCENTER: clean candle width + fresh vertical fit
+  const w = Math.max(60, Math.min(160, a.w)); if (a.right) ts.setVisibleLogicalRange({ from: k + 3 - w, to: k + 3 }); else ts.setVisibleLogicalRange({ from: k - w / 2, to: k + w / 2 }); autoOn(p); } catch (e) {} }   // KING_TFCENTER: clean candle width + fresh vertical fit
 async function setPaneTf(i, tf, noSync) { const p = panes[i]; if (!p) return; const keep = csG().keepC !== false;
   const qs = [p].concat(!noSync && prefs.sync && prefs.sync.int ? panes.filter((q) => q.i !== i) : []), anc = new Map(qs.map((q) => [q, keep ? tfAnchor(q) : null]));
   for (const q of qs) { prefs.tfs[q.i] = tf; label(q); } savePrefs(); tfUI();
@@ -448,11 +453,19 @@ async function setPaneTf(i, tf, noSync) { const p = panes[i]; if (!p) return; co
   for (const q of qs) if (!q.dead) rebuildPane(q); drawOrders(); drawOpens(); csApply(p);
   // re-centre after the bars are built (not on a timer); other charts first so the active one's time sync wins
   const put = () => { for (const q of qs.slice(1).concat(p)) tfRestore(q, anc.get(q)); }; put(); requestAnimationFrame(put); }
+// KING_KEEPSCALE (King, Dec 1): once you drag a chart's price axis, that chart stops auto-fitting to the candles until the site reloads,
+// through timeframe changes, new dates and rebuilds. Reset chart or the auto button turn auto-fit back on.
+const kManual = new Set();
+function autoOn(p) { if (!p || kManual.has(p.i)) return; try { p.chart.priceScale("right").applyOptions({ autoScale: true }); } catch (e) {} }
 const livAuto = (p) => { try { return p.chart.priceScale("right").options().autoScale !== false; } catch (e) { return p.auto !== false; } };   // a manual drag on the price axis turns auto-fit off; respect it
 function scaleUI() { const p = panes[active]; if (!p) return; p.auto = livAuto(p); $("sc-pct").classList.toggle("on", p.mode === 2); $("sc-log").classList.toggle("on", p.mode === 1); $("sc-auto").classList.toggle("on", p.auto); }
-function setScale(k) { const p = panes[active]; if (!p) return; p.auto = livAuto(p); if (k === "auto") p.auto = !p.auto; else { const m = k === "pct" ? 2 : 1; p.mode = p.mode === m ? 0 : m; } p.chart.priceScale("right").applyOptions({ mode: p.mode, autoScale: p.auto }); scaleUI(); paint(p); }
+function setScale(k) { const p = panes[active]; if (!p) return; p.auto = livAuto(p); if (k === "auto") { p.auto = !p.auto; if (p.auto) kManual.delete(p.i); else kManual.add(p.i); } else { const m = k === "pct" ? 2 : 1; p.mode = p.mode === m ? 0 : m; } p.chart.priceScale("right").applyOptions({ mode: p.mode, autoScale: p.auto }); scaleUI(); paint(p); }
 function showRange(days) { const S = prefs.sync || {}; for (const p of (S.range !== false ? panes : [panes[active]])) { if (!p || !p.candles.length) continue; const to = p.candles[p.candles.length - 1].time, from = Math.max(p.candles[0].time, to - days * 86400); p.chart.timeScale().setVisibleRange({ from, to: to + p.sec * 6 }); } }
-function saveShot() { const p = panes[active]; if (!p) return; const c = p.chart.takeScreenshot(), g = c.getContext("2d"); try { g.drawImage(p.cv, 0, 0, c.width, c.height); } catch (e) {}
+// KING_WMUNDER: the chart canvas is see-through now (its color is on the pane), so pictures of the chart get the color painted in first
+function kShot(p) { const sc = p.chart.takeScreenshot(), c = document.createElement("canvas"); c.width = sc.width; c.height = sc.height; const g = c.getContext("2d");
+  try { const b = getComputedStyle(p.el).backgroundImage; if (b && b !== "none") { const m = b.match(/rgba?\([^)]+\)|#[0-9a-f]{3,8}/gi) || []; const gr = g.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, m[0] || "#000"); gr.addColorStop(1, m[1] || m[0] || "#000"); g.fillStyle = gr; } else g.fillStyle = getComputedStyle(p.el).backgroundColor || kChartBg(); g.fillRect(0, 0, c.width, c.height); } catch (e) {}
+  g.drawImage(sc, 0, 0); return c; }
+function saveShot() { const p = panes[active]; if (!p) return; const c = kShot(p), g = c.getContext("2d"); try { g.drawImage(p.cv, 0, 0, c.width, c.height); } catch (e) {}
   const a = document.createElement("a"); a.download = `rewind-${sym}-${prefs.tfs[active]}-${nowT() ? fmt(loc(nowT())).replace(/[: ]/g, "-") : "chart"}.png`; a.href = c.toDataURL("image/png"); a.click(); }
 /* KING_INDMENU (King, Nov 24): the indicator menu organised by what you're looking for, each indicator's settings behind its gear,
    the classic studies (EMA/SMA/BB/RSI/ATR) folded away, and new ICT tools (manipulation, double SMT, AMD, opening range, NDOG/NWOG). */
@@ -497,7 +510,7 @@ const TOOLNAMES = { pitchfork: "Pitchfork", arrow: "Arrow", channel: "Parallel c
 function favUI() {
   const fb = $("favbar"), wide = !isPhone(); replayHome(); fb.classList.toggle("hidden", !(prefs.favShow || wide)); fb.classList.toggle("nofav", !prefs.favShow); $("favbtn").classList.toggle("on", !!prefs.favShow);
   fb.querySelector(".fbtools").innerHTML = prefs.favs.map((t) => { const src = document.querySelector('#tools .tfly [data-tool="' + t + '"]') || document.querySelector('#tools [data-tool="' + t + '"]'); return src ? `<button data-tool="${t}" class="tool ${src.className.replace(/\btool\b|\bon\b|\bfi\b|\btgm\b/g, "").trim()} ${t === tool ? "on" : ""}" title="${src.title}">${(src.querySelector(".ti") || src).innerHTML}</button>` : ""; }).join("") || '<span class="tiny muted" style="padding:0 8px">Right-click a tool to add it here</span>';
-  favDock();
+  favDock(); rbUI(); favDrag(fb.querySelector(".fbtools"));
   if (!fb.classList.contains("docked") && prefs.favPos) { fb.style.left = Math.min(prefs.favPos.x, innerWidth - 80) + "px"; fb.style.top = Math.min(prefs.favPos.y, innerHeight - 40) + "px"; fb.style.transform = "none"; }
   else if (!fb.classList.contains("docked") && !isPhone()) requestAnimationFrame(() => { fb.style.transform = "none"; fb.style.left = Math.max(8, (innerWidth - fb.offsetWidth) / 2) + "px"; });
 }
@@ -513,10 +526,26 @@ function favDock() { const fb = $("favbar"), tb = document.querySelector("#v-tra
 }
 // KING_FAVREPLAY (Nov 12 walkthrough): play/pause, bar/candle and speed live on the tool favorites bar on desktop
 // (the bar stays up even with tool favorites off). On a phone they stay in the top bar, where the favorites bar is hidden.
-function replayHome() { const wide = !isPhone(), fr = document.querySelector("#favbar .fbreplay"), top = document.querySelector(".grp.replay"), seg = $("play").parentElement, skips = top.querySelector(".skips");
+// KING_TWOBARS (King, Dec 1: "separate the favorite tools from the navigation buttons on the favorites bar, make them two separate draggable bars"):
+// the replay controls (play, bar/candle, speed) are their own floating bar with their own grip; the favorites bar holds only tools.
+// KING_FAVORDER (King, Dec 1): drag a favorite tool along the bar to put the favorites in any order (saved). A short press still picks the tool.
+function favDrag(box) { if (!box || box._fd) return; box._fd = 1; let d = null;
+  box.addEventListener("pointerdown", (e) => { const b = e.target.closest("[data-tool]"); if (!b || e.button !== 0) return; d = { b, x: e.clientX, moved: false, id: e.pointerId }; });
+  box.addEventListener("pointermove", (e) => { if (!d) return; if (!d.moved && Math.abs(e.clientX - d.x) < 6) return; if (!d.moved) { d.moved = true; d.b.classList.add("fdrag"); try { box.setPointerCapture(d.id); } catch (x) {} }
+    const sibs = [...box.querySelectorAll("[data-tool]")].filter((x) => x !== d.b), after = sibs.find((x) => { const r = x.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+    if (after) box.insertBefore(d.b, after); else box.appendChild(d.b); });
+  const end = () => { if (!d) return; const was = d; d = null; if (!was.moved) return; was.b.classList.remove("fdrag"); prefs.favs = [...box.querySelectorAll("[data-tool]")].map((x) => x.dataset.tool); savePrefs();
+    box.addEventListener("click", (ev) => { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true }); };
+  box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end); }
+function rbUI() { const rb = $("replaybar"); if (!rb) return; const wide = !isPhone(); rb.classList.toggle("hidden", !wide); if (!wide) return;
+  const fb = $("favbar"); fb.classList.toggle("hidden", !prefs.favShow && wide);
+  requestAnimationFrame(() => { if (prefs.rbPos) { rb.style.left = Math.max(8, Math.min(prefs.rbPos.x, innerWidth - rb.offsetWidth - 8)) + "px"; rb.style.top = Math.max(8, Math.min(prefs.rbPos.y, innerHeight - rb.offsetHeight - 8)) + "px"; }
+    else { const f = fb.getBoundingClientRect(), top = f.height ? f.top : 150; rb.style.top = top + "px"; rb.style.left = Math.max(8, (f.height ? f.left : innerWidth / 2) - rb.offsetWidth - 10) + "px"; } rb.style.transform = "none"; }); }
+function replayHome() { const wide = !isPhone(), fr = document.querySelector("#replaybar .fbreplay"), top = document.querySelector(".grp.replay"), seg = $("play").parentElement, skips = top.querySelector(".skips");
   if (!fr || !top) return; const want = wide ? fr : top; if (seg.parentElement === want) return;
   const box = (id) => $(id).closest(".dd") || $(id);   // selects are wrapped in the custom dropdown; move the wrapper
-  if (wide) { fr.append(seg, box("stepsz"), box("speed"), $("playday")); } else { top.insertBefore(seg, skips); top.appendChild(box("stepsz")); top.appendChild(box("speed")); top.appendChild($("playday")); } }
+  if (wide) { fr.append(seg, box("stepsz"), box("speed")); top.appendChild($("playday")); } else {   // KING_NOPLAYDAYFAV (King, Dec 1): Play out day left the favorites bar (it is in the right-click menu and the top bar)
+ top.insertBefore(seg, skips); top.appendChild(box("stepsz")); top.appendChild(box("speed")); top.appendChild($("playday")); } }
 addEventListener("resize", () => { try { const w = !isPhone(); if (w !== replayHome.w) { replayHome.w = w; favUI(); } else favDock(); } catch (e) {} });
 function toolsUI() { const t = $("tools"), f = prefs.toolsPos; t.classList.toggle("float", !!f); if (f) { t.style.left = Math.min(f.x, innerWidth - 50) + "px"; t.style.top = Math.min(f.y, innerHeight - 120) + "px"; } else { t.style.left = t.style.top = ""; } panes.forEach(paint); }
 function dockH() { const b = document.querySelector("#dock .bbody"); b.style.height = prefs.dockClosed ? "0px" : (prefs.dockH || 150) + "px"; if (prefs.pad.x == null) setTimeout(padUI, 240); }
@@ -532,7 +561,16 @@ function buildPanes() {
   const LY = layOf(prefs.layout), n = LY.rects.length; $("charts").style.gridTemplateColumns = `repeat(${isPhone() ? 1 : LY.cols},minmax(0,1fr))`; $("charts").style.gridTemplateRows = `repeat(${isPhone() ? n : LY.rows},minmax(0,1fr))`;   /* KING_RESIZE: narrow windows stack the charts */   // KING_LAYOUT2
   while (prefs.tfs.length < 8) prefs.tfs.push(DEF_TFS[prefs.tfs.length]);
   for (let i = 0; i < n; i++) { const p = makePane(i); const [x, y, w, h] = LY.rects[i]; p.el.style.gridArea = isPhone() ? `${i + 1} / 1 / span 1 / span 1` : `${y} / ${x} / span ${h} / span ${w}`; p._ga = [x, y, w, h]; panes.push(p); label(p); } setActive(Math.min(active, n - 1)); need15 = lock15 || panes.some((p) => paneSec(p.i) < 60);
+  try { kSplit(LY); } catch (e) {}
 }
+// KING_SPLIT (King, Dec 1: "charts should be resizable horizontally dragged by the mid bar"): two charts side by side get a bar between them;
+// drag it to give one chart more room (saved), double-click to make them equal again.
+function kSplit(LY) { const C = $("charts"); let h = $("csplit"); if (isPhone() || !LY || LY.cols !== 2) { if (h) h.remove(); return; }
+  const set = (f) => { f = Math.min(0.85, Math.max(0.15, f)); C.style.gridTemplateColumns = `minmax(0,${f}fr) minmax(0,${1 - f}fr)`; C.style.setProperty("--split", f); return f; };
+  set(prefs.colSplit || 0.5); if (!h) { h = document.createElement("div"); h.id = "csplit"; h.title = "Drag to resize the charts. Double-click to make them equal."; h.innerHTML = "<i></i>"; }
+  C.appendChild(h); h.onpointerdown = (e) => { e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add("drag"); const r = C.getBoundingClientRect();
+    h.onpointermove = (m) => { prefs.colSplit = set((m.clientX - r.left) / r.width); }; h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; h.classList.remove("drag"); savePrefs(); }; };
+  h.ondblclick = () => { prefs.colSplit = set(0.5); savePrefs(); }; }
 function rebuildPane(p) {
   p.sec = paneSec(p.i); p.candles = []; const S = storeOf(paneSym(p)), src = p.sec < 60 ? S["15s"] : S["1m"];
   const f = S["15s"], lastM = p.sec >= 60 && need15 && src.i >= 0 && f.i >= 0 && hasFine(src.bars[src.i].t, S) ? src.bars[src.i].t : null;   // fix 16: current minute from 15s only
@@ -609,7 +647,7 @@ function textEdit(d, p) { document.querySelectorAll(".ktxed").forEach((e) => e.b
   el.addEventListener("keyup", (e) => e.stopPropagation()); el.addEventListener("input", () => { if (el.textContent.length > 120) el.textContent = el.textContent.slice(0, 120); });
   el.addEventListener("blur", () => setTimeout(() => fin(true), 0)); el.addEventListener("pointerdown", (e) => e.stopPropagation()); }
 /* ---------------- drawings (canvas layer) ---------------- */
-let tool = "cursor", drawings = [], pend = null, sel = null, hov = null, did = 1;
+let tool = "cross", drawings = [], pend = null, sel = null, hov = null, did = 1;
 const FIBX = [[0, "0"], [0.618, "0.618"], [1, "1"], [1.272, "1.272"], [1.414, "1.414"], [1.618, "1.618"], [2, "2"], [2.618, "2.618"]];
 const chOff = (d) => d.off ?? (Math.abs(d.b.p - d.a.p) * 0.5 || 20 * (TICK || 0.25));
 const lineAt = (d, t) => (d.b.t === d.a.t ? d.a.p : d.a.p + ((d.b.p - d.a.p) * (t - d.a.t)) / (d.b.t - d.a.t));
@@ -617,6 +655,10 @@ const FIB_DEF = [0, 0.5, 0.62, 0.705, 0.79, 1, -0.27, -0.62], FIB_OPTS = [0, 0.2
 // KING_FIBLV (Nov 12 walkthrough): pick the fib levels (Fib settings). Same placement as before: "0" sits on point A, "1" on point B.
 function fibList() { const L = (prefs && Array.isArray(prefs.fibLv) && prefs.fibLv.length ? prefs.fibLv : FIB_DEF); return L.map((l) => [l === 0 ? 1 : l === 1 ? 0 : l, String(l)]); }
 const SHARED = ["hline"];   // horizontal lines show on every chart; everything else stays on the chart it was drawn on
+// KING_CROSSDEF (King, Dec 1: "crosshair should be default over pointer"): the crosshair is the default tool; after a drawing it goes back to
+// whichever of the two you picked last (crosshair unless you chose the pointer). Everyone moves to the crosshair once.
+function ptTool() { const t = prefs && prefs.tg && prefs.tg.point; return t === "cursor" ? "cursor" : "cross"; }
+setTimeout(() => { try { if (!prefs.crossDef1) { prefs.crossDef1 = 1; prefs.tg = prefs.tg || {}; prefs.tg.point = "cross"; savePrefs(); try { tgRestore(); } catch (e) {} } if (tool === "cursor" || tool === "cross") setTool(ptTool()); } catch (e) {} }, 1200);
 function setTool(t) { tool = t; pend = null; document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("on", b.dataset.tool === t)); try { tgSync(t); } catch (e) {} panes.forEach((p) => { p.el.style.cursor = t === "cursor" ? "" : "crosshair"; p.chart.applyOptions({ crosshair: { mode: t === "cross" ? 0 : 1 } }); paint(p); }); }
 function newDrawing(type, p, a, b) {
   const d = { id: did++, type, pane: p.i, a: { ...a }, b: b ? { ...b } : { ...a } }; if (!["long", "short", "measure"].includes(type) && ((prefs.toolCols && prefs.toolCols[type]) || prefs.toolCol)) d.color = (prefs.toolCols && prefs.toolCols[type]) || prefs.toolCol;   /* KING_MYTHEME per-tool colors */   // KING_SETUP default tool color
@@ -986,7 +1028,9 @@ function drawOne(p, g, d, W, H) {
     const pill = (txt, x, y, bg, fg, bold) => { g.font = (bold ? "700" : "600") + " 11.5px Geist, sans-serif"; const w = g.measureText(txt).width + 16, h = 20; g.fillStyle = bg; g.beginPath(); (g.roundRect ? g.roundRect(x, y, w, h, 6) : g.rect(x, y, w, h)); g.fill(); g.fillStyle = fg; g.fillText(txt, x + 8, y + 14); return w; };
     const head = `${d.side > 0 ? "Long" : "Short"} ${q} @ ${px2(d.entry)}`, sub = `${rr.toFixed(2)}R · risk ${money(risk * q * inst.pt)} · ${tag}`;
     // KING_RISKBTN (Nov 22, King): three risk buttons to the right of the position arm it at 0.5%, 1% or 2% of the account
-    if (!done && d.state !== "filled" && !d.preview) { d._rb = []; let aw = 62; try { aw = p.chart.priceScale("right").width() || 62; } catch (e) {} const bx = Math.min(xb + 10, W - aw - 44); let by = Math.max(4, Math.min(yt, ys, ye) + 4 < ye - 70 ? ye - 70 : ye - 70);
+    if (!done && d.state !== "filled" && !d.preview) { d._rb = []; let aw = 62; try { aw = p.chart.priceScale("right").width() || 62; } catch (e) {} let lend = xb; try { g.font = "700 11.5px Geist, sans-serif"; const w1 = g.measureText(head).width + 16; g.font = "600 11.5px Geist, sans-serif"; lend = Math.max(xb, xa + 10 + w1 + g.measureText(sub).width + 16); } catch (e) {}
+      // KING_RISKARROW (King, Dec 1): the risk buttons sit right after the "pick a risk →" text (even when the box is shorter than the text), centred on its line
+      let bx = Math.max(xb, lend) + 8; if (bx + 40 > W - aw) bx = Math.max(4, xa - 44); let by = Math.max(4, ye - 14 - 30);   // no room on the right: they go just left of the box
       [[0.5, ".5%"], [1, "1%"], [2, "2%"]].forEach(([r, t]) => { g.font = "700 11px Geist, sans-serif"; const w = 36, h = 18, onr = d.state === "armed" && d.riskp === r;
         g.fillStyle = onr ? (d.side > 0 ? prefs.up : prefs.dn) : "rgba(16,20,28,.86)"; g.beginPath(); (g.roundRect ? g.roundRect(bx, by, w, h, 6) : g.rect(bx, by, w, h)); g.fill();
         g.strokeStyle = d.side > 0 ? prefs.up : prefs.dn; g.lineWidth = 1; g.stroke(); g.fillStyle = onr ? "#06110c" : "#e8edf5"; g.textAlign = "center"; g.fillText(t, bx + w / 2, by + 13); g.textAlign = "left";
@@ -1036,10 +1080,15 @@ function initPointer(p) {
     if (e.target.closest(".ktxed")) return;
     if (e.button !== 0 || e.target.closest(".ptitle,.lname")) return; const { x, y } = pt(e); hideCtx();
     let onAxis = false; try { onAxis = x > p.el.clientWidth - p.chart.priceScale("right").width() - 1 || y > p.el.clientHeight - p.chart.timeScale().height() - 1; } catch (er) {}   // KING_AXISDRAG (Nov 14): dragging the price/time axis only scales the chart
+    if (onAxis && x > p.el.clientWidth - p.chart.priceScale("right").width() - 1) kManual.add(p.i);   // KING_KEEPSCALE
     if (onAxis) { const l0 = hitLine(p, y), py0 = pos.qty && paneSym(p) === sym ? yOf(p, pos.avg) : null; if (!l0 && !(py0 != null && Math.abs(py0 - y) < 7 && (pos.sl == null || pos.tp == null))) return; }   // KING_DRAGAXIS: the position tag on the axis can also pull out a stop/target
+    // KING_CLICK2 (King, Dec 1): two-point drawings work as click-and-drag OR click, let go, click again. The second click finishes it.
+    if (pend && pend.click && pend.pane === p.i) { const t = tOf(p, x), pr = pOf(p, y, x); if (t != null && pr != null) pend.b = { t, p: pr }; const d = pend.d, b = pend.b; pend = null; hold(false);
+      if (b && (b.p !== d.a.p || Math.abs(b.t - d.a.t) >= p.sec)) { const n = newDrawing(d.type, p, d.a, b); if (n.type === "measure") setTimeout(() => { drawings = drawings.filter((z) => z !== n); repaintAll(); }, 8000); }
+      if (!e.shiftKey) setTool(ptTool()); repaintAll(); e.stopPropagation(); e.preventDefault(); return; }
     if (tool !== "cursor" && tool !== "cross") {
       const a = { t: tOf(p, x), p: pOf(p, y, x) }; if (a.t == null || a.p == null) return;
-      if (["hline", "vline", "hray", "text", "long", "short"].includes(tool)) { newDrawing(tool, p, a); if (!e.shiftKey) setTool("cursor"); repaintAll(); e.stopPropagation(); e.preventDefault(); return; }
+      if (["hline", "vline", "hray", "text", "long", "short"].includes(tool)) { newDrawing(tool, p, a); if (!e.shiftKey) setTool(ptTool()); repaintAll(); e.stopPropagation(); e.preventDefault(); return; }
       pend = { pane: p.i, d: { id: 0, type: tool, pane: p.i, a }, b: a }; hold(true); p.el.setPointerCapture(e.pointerId); e.stopPropagation(); e.preventDefault(); return;
     }
     for (const d of drawings) if (d._rb && d.pane === p.i) { const b = d._rb.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h); if (b) { riskArm(d, b.r); e.stopPropagation(); e.preventDefault(); return; } }
@@ -1053,15 +1102,19 @@ function initPointer(p) {
   p.el.addEventListener("pointermove", (e) => {
     const { x, y } = pt(e);
     if (pend && pend.pane === p.i) { const t = tOf(p, x), pr = pOf(p, y, x); if (t != null && pr != null) pend.b = { t, p: pr }; paint(p); return; }
-    if (!drag) { if (tool === "cursor") { const l = hitLine(p, y), h = !l && hitDrawing(p, x, y); p.el.style.cursor = l ? "ns-resize" : h ? (h.d.locked ? "pointer" : h.h === "move" ? "move" : h.h === "w" ? "ew-resize" : "pointer") : ""; const nh = h ? h.d : null; if (nh !== hov) { hov = nh; repaintAll(); dtbShow(p); } } return; }
+    if (!drag) { if (tool === "cursor" || tool === "cross") { const l = hitLine(p, y), h = !l && hitDrawing(p, x, y); p.el.style.cursor = l ? "ns-resize" : h ? (h.d.locked ? "pointer" : h.h === "move" ? "move" : h.h === "w" ? "ew-resize" : "pointer") : ""; const nh = h ? h.d : null; if (nh !== hov) { hov = nh; repaintAll(); dtbShow(p); } } return; }
     // KING_DRAGAXIS (King, Nov 20): a stop/target/order line grabbed by its price tag on the axis has no time under the mouse; lines only need the price
     if (drag.kind === "newbr" || drag.kind === "line") { const pl = p.series.coordinateToPrice(y); if (pl == null) return; drag.pr = rnd(pl); }
     const pr = (drag.kind === "newbr" || drag.kind === "line") ? drag.pr : pOf(p, y, x), tt = (drag.kind === "newbr" || drag.kind === "line") ? 0 : tOf(p, x); if (pr == null || tt == null) return;
     if (drag.kind === "newbr") { const k = (pr - pos.avg) * Math.sign(pos.qty) > 0 ? "tp" : "sl"; if (pos[k] != null || Math.abs(pr - pos.avg) < TICK) return; pos[k] = rnd(pr); if (k === "sl") pos.risk = Math.abs(pos.avg - pos.sl); drawOrders(); const nl = p.lines.find((z) => z.kind === k); if (nl) drag = { kind: "line", l: nl }; return; }
-    if (drag.kind === "line") { const l = drag.l; l.price = pr; l.ref.applyOptions({ price: pr }); if (l.kind === "sl") pos.sl = pr; else if (l.kind === "tp") pos.tp = pr; if (l.kind === "sl" || l.kind === "tp") { try { brTags(p); posTag(p); } catch (er) {} } else if (l.obj) l.obj.price = pr; if (l.kind === "draft") $("o-px").value = pr; return; }
+    if (drag.kind === "line" && (drag.l.kind === "sl" || drag.l.kind === "tp") && pos.qty) { const L = pos.qty > 0, m = last(); if (m != null) {   // KING_BRDIR (King, Dec 1): a stop stays on the losing side of price, a target on the winning side.
+        // The stop may go past breakeven to trail a win, but never past the current price (that used to stop you out at the spot you let go, sometimes breakeven).
+        drag.pr = drag.l.kind === "sl" ? (L ? Math.min(drag.pr, rnd(m - TICK)) : Math.max(drag.pr, rnd(m + TICK))) : (L ? Math.max(drag.pr, rnd(m + TICK)) : Math.min(drag.pr, rnd(m - TICK))); } }
+    if (drag.kind === "line") { const l = drag.l, pr = drag.pr; l.price = pr; l.ref.applyOptions({ price: pr }); if (l.kind === "sl") pos.sl = pr; else if (l.kind === "tp") pos.tp = pr; if (l.kind === "sl" || l.kind === "tp") { try { brTags(p); posTag(p); } catch (er) {} } else if (l.obj) l.obj.price = pr; if (l.kind === "draft") $("o-px").value = pr; return; }
     const { h, snap, a0 } = drag, d = h.d, dp = pr - a0.p, dt = tt - a0.t;
     if (d.type === "long" || d.type === "short") {
-      if (h.h === "sl") d.sl = pr; else if (h.h === "tp") d.tp = pr; else if (h.h === "entry") d.entry = pr; else if (h.h === "w") d.b.t = Math.max(d.a.t + p.sec, tt);
+      const L = d.type === "long", ref = d.state === "filled" && last() != null ? last() : d.entry;   // KING_BRDIR: stop below / target above (long), the other way for a short
+      if (h.h === "sl") d.sl = L ? Math.min(pr, rnd(ref - TICK)) : Math.max(pr, rnd(ref + TICK)); else if (h.h === "tp") d.tp = L ? Math.max(pr, rnd(ref + TICK)) : Math.min(pr, rnd(ref - TICK)); else if (h.h === "entry") d.entry = pr; else if (h.h === "w") d.b.t = Math.max(d.a.t + p.sec, tt);
       else { d.entry = rnd(snap.entry + dp); d.sl = rnd(snap.sl + dp); d.tp = rnd(snap.tp + dp); d.a.t = snap.a.t + dt; d.b.t = snap.b.t + dt; }
       syncTool(d);
     } else if (h.h === "pc") d.c = { t: tt, p: pr }; else if (h.h === "c") d.off = pr - lineAt(d, (d.a.t + d.b.t) / 2); else if (h.h === "a") d.a = { t: tt, p: pr }; else if (h.h === "b") d.b = { t: tt, p: pr };
@@ -1069,9 +1122,11 @@ function initPointer(p) {
     repaintAll();
   });
   const up = (e) => {
-    if (pend && pend.pane === p.i) { const d = pend.d, b = pend.b; pend = null; hold(false);
+    if (pend && pend.pane === p.i && !pend.click) { const d0 = pend.d, b0 = pend.b, ax = xOf(p, d0.a.t), ay = yOf(p, d0.a.p), bx = b0 ? xOf(p, b0.t) : ax, by = b0 ? yOf(p, b0.p) : ay;
+      if (ax != null && ay != null && Math.hypot((bx ?? ax) - ax, (by ?? ay) - ay) < 6) { pend.click = true; try { p.el.releasePointerCapture(e.pointerId); } catch (er) {} return; } }   // KING_CLICK2: barely moved = click mode, wait for the second click
+    if (pend && pend.pane === p.i && !pend.click) { const d = pend.d, b = pend.b; pend = null; hold(false);
       if (b && (b.p !== d.a.p || Math.abs(b.t - d.a.t) >= p.sec)) { const n = newDrawing(d.type, p, d.a, b); if (n.type === "measure") setTimeout(() => { drawings = drawings.filter((z) => z !== n); repaintAll(); }, 8000); }
-      if (!e.shiftKey) setTool("cursor"); repaintAll(); return; }
+      if (!e.shiftKey) setTool(ptTool()); repaintAll(); return; }
     if (!drag) return; hold(false);
     if (drag.kind === "line") { const l = drag.l; if (l.kind === "sl" && pos.qty) pos.risk = Math.abs(pos.avg - pos.sl) || pos.risk; if (l.kind === "ord" && l.obj.tool) { const d = drawings.find((z) => z.id === l.obj.tool); if (d) d.entry = l.obj.price; } drawOrders(); refresh(); }
     drag = null; repaintAll();
@@ -1158,7 +1213,10 @@ const flat = () => ({ qty: 0, avg: 0, sl: null, tp: null, t: 0, risk: 0, trail: 
 let pos = flat(), orders = [], oid = 1, draft = null;
 const fee = (q) => Math.abs(q) * (inst.micro ? prefs.mfee : prefs.fee);
 const balance = () => (sess ? +sess.account_start : prefs.bal) + hist.reduce((s, t) => s + (+t.pnl || 0), 0);
-const openPnl = () => (pos.qty && last() != null ? (last() - pos.avg) * pos.qty * inst.pt : 0);
+// KING_PNLCAP (King, Dec 1: "showed -$503 before I got stopped out, my stop was -$436"): between price updates the mark could sit past the stop
+// (or target) before the fill ran. Open P&L never shows past your own stop or target, since that's where the trade closes.
+const pnlMark = () => { let m = last(); if (m == null || !pos.qty) return m; const L = pos.qty > 0; if (pos.sl != null) m = L ? Math.max(m, pos.sl) : Math.min(m, pos.sl); if (pos.tp != null) m = L ? Math.min(m, pos.tp) : Math.max(m, pos.tp); return m; };
+const openPnl = () => (pos.qty && last() != null ? (pnlMark() - pos.avg) * pos.qty * inst.pt : 0);
 const dayRpl = () => { const d = sessDay(nowT()); return hist.filter((t) => sessDay(t.t_exit) === d).reduce((s, t) => s + (+t.pnl || 0), 0); };
 function lockedNow() { if (!lock) return false; if (nowT() >= lock.until) { lock = null; return false; } return true; }
 function guard() {
@@ -1255,7 +1313,7 @@ function cancelAll() { orders.forEach((o) => { const d = drawings.find((z) => z.
 function flatten() { cancelAll(); closeAll(); }
 async function shot(id) {
   if (DEMO || features.journal === false) return;
-  try { const cv = panes[active].chart.takeScreenshot(); const blob = await new Promise((r) => cv.toBlob(r, "image/png")); const path = `${user.id}/${id}.png`;
+  try { const cv = kShot(panes[active]); const blob = await new Promise((r) => cv.toBlob(r, "image/png")); const path = `${user.id}/${id}.png`;
     const up = await sb.storage.from("shots").upload(path, blob, { contentType: "image/png", upsert: true }); if (!up.error) await sb.from("trades").update({ shots: [path] }).eq("id", id); } catch (e) {}
 }
 /* position tool → working order (FX Replay-style auto-entry) */
@@ -1307,13 +1365,20 @@ function opensFor(p) {
 }
 
 /* ---------------- context menus + dialogs ---------------- */
+// KING_CTXFAST (King, Dec 1): right-click menus pop up instantly, a second right-click while one is open just closes it,
+// and every menu opens toward the side of the screen with the most room (its top, middle or bottom lines up with the cursor).
+let kCtxRightClose = 0; document.addEventListener("pointerdown", (e) => { if (e.button === 2 && !$("ctx").classList.contains("hidden")) kCtxRightClose = Date.now(); }, true);
+function kPlace(m, cx, cy) { m.style.maxHeight = ""; m.style.overflowY = ""; const r = m.getBoundingClientRect(), w = r.width, h = r.height, M = 8, below = innerHeight - cy - M, above = cy - M;
+  let top; if (h <= below) top = cy; else if (h <= above) top = cy - h; else if (below >= 240 && below >= above) { top = cy; m.style.maxHeight = below + "px"; m.style.overflowY = "auto"; }   // long menus scroll instead of covering the button that opened them
+  else if (above >= 240) { m.style.maxHeight = above + "px"; m.style.overflowY = "auto"; top = M; } else if (h <= innerHeight - 2 * M) top = Math.max(M, Math.min(cy - h / 2, innerHeight - h - M));
+  else { top = M; m.style.maxHeight = innerHeight - 2 * M + "px"; m.style.overflowY = "auto"; }
+  const left = cx + w + M <= innerWidth ? cx : cx - w >= M ? cx - w : Math.max(M, innerWidth - w - M); m.style.left = Math.round(left) + "px"; m.style.top = Math.round(top) + "px"; }
+window.kPlace = kPlace;
 function menu(items, cx, cy, again) {   // again: rebuild fn so toggles keep the menu open
+  if (!again && Date.now() - kCtxRightClose < 600) { kCtxRightClose = 0; return hideCtx(); }
   items = items.filter(Boolean); const m = $("ctx");
   m.innerHTML = items.map((it, i) => it === "-" ? '<div class="sepm"></div>' : it.h ? `<div class="mh${it.hc ? " " + it.hc : ""}" ${it.hf ? `data-h="${i}"` : ""}>${it.h}</div>` : `<button class="mi ${it.c || ""}" data-i="${i}">${it.t}${it.k ? `<span>${it.k}</span>` : ""}${it.g ? `<i class="mig" data-g="${i}" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></i>` : ""}</button>`).join("");
-  m.dataset.from = ""; m.classList.remove("hidden"); m.style.maxHeight = ""; m.style.overflowY = ""; m.style.left = "0px"; m.style.top = "0px"; const r = m.getBoundingClientRect(), room = innerHeight - cy - 8;
-  m.style.left = Math.min(cx, innerWidth - r.width - 8) + "px";
-  if (r.height > room && room >= 240) { m.style.top = cy + "px"; m.style.maxHeight = room + "px"; m.style.overflowY = "auto"; }   // long menus scroll instead of sliding up over the button that opened them
-  else m.style.top = Math.max(8, Math.min(cy, innerHeight - r.height - 8)) + "px";
+  m.dataset.from = ""; m.classList.remove("hidden"); m.style.left = "0px"; m.style.top = "0px"; kPlace(m, cx, cy);
   m.onclick = (e) => { const gr = e.target.closest(".mig"); if (gr) { e.stopPropagation(); const it = items[+gr.dataset.g]; hideCtx(); return it.g(); }   // KING_INDGEAR: the gear opens that indicator's own settings
     const hh = e.target.closest("[data-h]"); if (hh) { const it = items[+hh.dataset.h]; it.hf(); if (again) { const from = m.dataset.from, x = m.style.left, y = m.style.top; again(true); m.dataset.from = from; m.style.left = x; m.style.top = y; } return; }
     const b = e.target.closest(".mi"); if (!b) return; const it = items[+b.dataset.i], keep = it.keep || (again && /^(✓ |\u2003 )/.test(it.t) && !/…$/.test(it.t));
@@ -1325,7 +1390,7 @@ const hideCtx = () => { $("ctx").classList.add("hidden"); $("ctx").dataset.from 
 let ctxJust = null;
 document.addEventListener("pointerdown", (e) => { ctxJust = null; if (!$("ctx").classList.contains("hidden") && $("ctx").dataset.from && e.target.closest("[data-menu-from=\"" + $("ctx").dataset.from + "\"]")) ctxJust = $("ctx").dataset.from; if (!e.target.closest("#ctx")) hideCtx(); if (!e.target.closest(".laywrap")) $("laymenu").classList.add("hidden"); });
 // KING_RESETCHART (King, Nov 24): one click back to the latest candle with the price axis fitted again
-function resetChart(p) { if (!p || p.dead) return; try { p.auto = true; p.chart.priceScale("right").applyOptions({ autoScale: true }); p.chart.timeScale().scrollToRealTime(); p.chart.timeScale().applyOptions({ rightOffset: 8 }); } catch (e) {} try { scaleUI(); } catch (e) {} paint(p); }
+function resetChart(p) { if (!p || p.dead) return; try { kManual.delete(p.i); p.auto = true; p.chart.priceScale("right").applyOptions({ autoScale: true }); p.chart.timeScale().scrollToRealTime(); p.chart.timeScale().applyOptions({ rightOffset: 8 }); } catch (e) {} try { scaleUI(); } catch (e) {} paint(p); }
 window.resetChart = resetChart;
 function chartMenu(p, x, y, cx, cy) {
   const l = hitLine(p, y), h = !l && hitDrawing(p, x, y), pr = pOf(p, y, x), lp = last();
@@ -1375,14 +1440,24 @@ function lockDlg() { dlg(`<h3>Personal lockout</h3><p class="small muted">Flatte
 function toggleMagnet() { prefs.magnet = !prefs.magnet; $("magnet").classList.toggle("on", prefs.magnet); savePrefs(); toast("Magnet " + (prefs.magnet ? "on" : "off")); }
 
 /* ---------------- scalp pad (floating) ---------------- */
+// KING_PADDOCK (King, Dec 1: "make the scalp pad integrated at the bottom of the charts instead of a floating card - allow it to still pop out"):
+// docked, the pad is a strip under the charts; the pop-out button turns it back into the floating card (and the same button docks it again).
+function padDockEl() { let col = $("chartcol"); const C = $("charts"); if (!col) { col = document.createElement("div"); col.id = "chartcol"; C.parentElement.insertBefore(col, C); col.appendChild(C);
+    const dk = document.createElement("div"); dk.id = "paddock"; col.appendChild(dk); } return $("paddock"); }
 function padUI() {
-  const pd = $("pad"); pd.classList.toggle("hidden", !prefs.pad.show); $("padshow").textContent = prefs.pad.show ? "Hide scalp pad" : "Show scalp pad";
+  const pd = $("pad"), dock = prefs.pad.dock !== false && !isPhone(); pd.classList.toggle("hidden", !prefs.pad.show);
+  if (dock) { const dk = padDockEl(); if (pd.parentElement !== dk) dk.appendChild(pd); pd.classList.add("docked"); dk.classList.toggle("hidden", !prefs.pad.show); pd.style.left = pd.style.top = pd.style.bottom = pd.style.transform = ""; }
+  else { if (pd.parentElement !== document.body) document.body.appendChild(pd); pd.classList.remove("docked"); const dk = $("paddock"); if (dk) dk.classList.add("hidden"); }
+  if ($("padpop")) { $("padpop").title = dock ? "Pop the scalp pad out into its own card" : "Dock the scalp pad under the charts"; $("padpop").classList.toggle("on", !dock); }
+  $("padshow").textContent = prefs.pad.show ? "Hide scalp pad" : "Show scalp pad";
+  $("padx2").classList.toggle("hidden", !prefs.pad.more); $("padmore").classList.toggle("on", !!prefs.pad.more); if (dock) return; $("padshow").textContent = prefs.pad.show ? "Hide scalp pad" : "Show scalp pad";
   $("padx2").classList.toggle("hidden", !prefs.pad.more); $("padmore").classList.toggle("on", !!prefs.pad.more);
   if (prefs.pad.x != null) { pd.style.bottom = "auto"; pd.style.left = Math.max(0, Math.min(prefs.pad.x, innerWidth - 300)) + "px"; pd.style.top = Math.max(0, Math.min(prefs.pad.y, innerHeight - 130)) + "px"; }
   else { const r = $("charts").getBoundingClientRect(); if (r.width) { pd.style.top = "auto"; pd.style.left = Math.round(r.left + r.width / 2 - 150) + "px"; pd.style.bottom = Math.round(innerHeight - r.bottom + 16) + "px"; } }   // default: bottom-centre of the charts
 }
 (() => { const bar = $("padbar"), pd = $("pad"); let d0 = null;
-  bar.addEventListener("pointerdown", (e) => { if (e.target.closest(".pb")) return; const r = pd.getBoundingClientRect(); d0 = { dx: e.clientX - r.left, dy: e.clientY - r.top }; bar.setPointerCapture(e.pointerId); bar.style.cursor = "grabbing"; });
+  if ($("padpop")) $("padpop").onclick = (e) => { e.stopPropagation(); prefs.pad.dock = prefs.pad.dock === false; if (prefs.pad.dock === false && prefs.pad.x == null) { const r = $("charts").getBoundingClientRect(); prefs.pad.x = r.left + r.width / 2 - 150; prefs.pad.y = r.bottom - 150; } savePrefs(); padUI(); };
+  bar.addEventListener("pointerdown", (e) => { if (e.target.closest(".pb") || pd.classList.contains("docked")) return; const r = pd.getBoundingClientRect(); d0 = { dx: e.clientX - r.left, dy: e.clientY - r.top }; bar.setPointerCapture(e.pointerId); bar.style.cursor = "grabbing"; });
   bar.addEventListener("pointermove", (e) => { if (!d0) return; pd.style.left = Math.max(0, Math.min(innerWidth - 300, e.clientX - d0.dx)) + "px"; pd.style.top = Math.max(0, Math.min(innerHeight - 120, e.clientY - d0.dy)) + "px"; });
   bar.addEventListener("pointerup", () => { if (!d0) return; d0 = null; bar.style.cursor = ""; const r = pd.getBoundingClientRect(); prefs.pad.x = r.left; prefs.pad.y = r.top; savePrefs(); });
   pd.addEventListener("contextmenu", (e) => { e.preventDefault(); menu([{ h: "Scalp pad" }, { t: "Pad settings…", f: padDlg }, { t: "Auto bracket: " + (prefs.autoBr ? "on" : "off"), f: () => { prefs.autoBr = !prefs.autoBr; savePrefs(); refresh(); } }, { t: "Dock (hide)", f: () => { prefs.pad.show = false; savePrefs(); padUI(); } }], e.clientX, e.clientY); });
@@ -1802,7 +1877,7 @@ function ask(title, def) { if (window.__askAuto != null) return Promise.resolve(
 function kRgb(c) { c = String(c || "").trim(); let m = c.match(/^#([0-9a-f]{3,8})$/i); if (m) { let h = m[1]; if (h.length <= 4) h = h.split("").map((x) => x + x).join(""); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
   m = c.match(/rgba?\(([^)]+)\)/i); if (m) return m[1].split(",").slice(0, 3).map((x) => parseFloat(x)); return null; }
 function kLum(c) { const r = kRgb(c); if (!r) return null; const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r[0]) + 0.7152 * f(r[1]) + 0.0722 * f(r[2]); }
-function kChartBg() { try { const L = panes[0].chart.options().layout, b = L.background || {}; const c = b.color || b.topColor || L.backgroundColor; if (c && c !== "transparent" && !/rgba\([^)]*,\s*0\)/.test(c)) return c;
+function kChartBg() { try { const pb = panes[0] && panes[0].el && panes[0].el.dataset.bg; if (pb && pb !== "transparent") return pb; const L = panes[0].chart.options().layout, b = L.background || {}; const c = b.color || b.topColor || L.backgroundColor; if (c && c !== "transparent" && !/rgba\([^)]*,\s*0\)/.test(c)) return c;
     for (let e = panes[0].el; e; e = e.parentElement) { const bc = getComputedStyle(e).backgroundColor; if (bc && bc !== "transparent" && !/rgba\([^)]*,\s*0\)/.test(bc)) return bc; } } catch (e) {} const c = prefs && prefs.cs; return (c && (c.bg1 || c.bg2)) || getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#111"; }   // the chart's real background
 function kReadable(col, bg) { const lb = kLum(bg || kChartBg()), lc = kLum(col); if (lb == null) return col || "#e6eaf0"; const dark = "#141414", light = "#f2f2f2";
   if (lc == null) return lb > 0.4 ? dark : light; const ratio = (Math.max(lb, lc) + 0.05) / (Math.min(lb, lc) + 0.05); return ratio >= 2.4 ? col : lb > 0.4 ? dark : light; }
@@ -2144,7 +2219,7 @@ async function quizNext() {
   QZ = { it, answered: false }; view("trade"); lock15 = true; if (prefs.layout !== "1") setLayout("1"); prefs.tfs[active] = "1m"; tfUI(); label(panes[active]);
   $("sym").value = it.symbol; $("start").value = fmt(loc(it.t_entry)).replace(" ", "T"); if (!DEMO || !B["1m"].bars.length) await loadReplay(); else { await ensure15(); rebuildAll(); }
   // KING_QZALIGN (Nov 11): the position starts exactly on the newest candle on screen, and every new drill re-fits the price scale (a manual drag on the last drill used to leave the axis stuck at that drill's prices, e.g. 14,000)
-  panes.forEach((p) => { p.auto = true; try { p.chart.priceScale("right").applyOptions({ autoScale: true }); } catch (e) {} });
+  panes.forEach((p) => { p.auto = true; try { autoOn(p); } catch (e) {} });
   const qc = panes[active].candles, qa = qc && qc.length ? qc[qc.length - 1].time : loc(it.t_entry);
   drawings = drawings.filter((d) => !d.quiz); const d = { id: did++, type: it.dir > 0 ? "long" : "short", side: it.dir, pane: active, a: { t: qa, p: +it.entry }, b: { t: qa + 90 * 60, p: +it.entry }, entry: +it.entry, sl: +it.stop, tp: +it.target, state: "idle", quiz: true }; drawings.push(d);
   const rr = Math.abs(it.target - it.entry) / Math.abs(it.entry - it.stop);
@@ -2574,7 +2649,7 @@ async function shareCard(t, withChart) {   // KING_CARD2 (Nov 22, King): the sha
   g.strokeStyle = line; g.lineWidth = 2; g.beginPath(); g.roundRect(24, 24, W - 48, H - 48, 26); g.stroke();
   g.fillStyle = ink; g.beginPath(); g.roundRect(60, 56, 60, 60, 15); g.fill(); g.fillStyle = inkt; g.font = `600 38px ${mark}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("K", 90, 88);
   g.textAlign = "left"; g.fillStyle = ink; g.font = `500 30px ${mark}`; try { g.letterSpacing = "10px"; } catch (e) {} g.fillText("KAIROS", 138, 88); try { g.letterSpacing = "0px"; } catch (e) {} g.textBaseline = "alphabetic";
-  if (withChart && panes[active]) { try { const sc = panes[active].chart.takeScreenshot(), cw = 540, ch = Math.min((sc.height / sc.width) * cw, 420); g.save(); g.beginPath(); g.roundRect(W - cw - 60, 140, cw, ch, 18); g.clip(); g.drawImage(sc, W - cw - 60, 140, cw, (sc.height / sc.width) * cw); g.restore(); g.strokeStyle = line; g.beginPath(); g.roundRect(W - cw - 60, 140, cw, ch, 18); g.stroke(); } catch (e) {} }
+  if (withChart && panes[active]) { try { const sc = kShot(panes[active]), cw = 540, ch = Math.min((sc.height / sc.width) * cw, 420); g.save(); g.beginPath(); g.roundRect(W - cw - 60, 140, cw, ch, 18); g.clip(); g.drawImage(sc, W - cw - 60, 140, cw, (sc.height / sc.width) * cw); g.restore(); g.strokeStyle = line; g.beginPath(); g.roundRect(W - cw - 60, 140, cw, ch, 18); g.stroke(); } catch (e) {} }
   const up = +t.pnl >= 0, side = t.dir > 0 || t.dir === "long" ? "LONG" : "SHORT";
   g.font = `600 20px Geist, Inter, sans-serif`; g.fillStyle = mut; try { g.letterSpacing = "3px"; } catch (e) {} g.fillText(`${side} · ${t.symbol} · ${t.qty} LOT${t.qty > 1 ? "S" : ""}`, 62, 206); try { g.letterSpacing = "0px"; } catch (e) {}
   g.font = `500 108px ${serif}`; g.fillStyle = up ? upc : dnc; g.fillText((up ? "+" : "−") + money(Math.abs(+t.pnl)).replace("-", ""), 56, 318);
@@ -2806,7 +2881,7 @@ async function loadAdmin() {
 }
 
 /* ---------------- boot + wiring ---------------- */
-let toastT; function toast(m) { const t = $("toast"); if (!m) return t.classList.add("hidden"); t.textContent = m; t.classList.remove("hidden"); t.style.animation = "none"; void t.offsetWidth; t.style.animation = ""; clearTimeout(toastT); toastT = setTimeout(() => t.classList.add("hidden"), 3600); }
+let toastT; function toast(m) { const t = $("toast"); if (!m) return t.classList.add("hidden"); if (/<[a-z][^>]*>/i.test(String(m))) try { m = new DOMParser().parseFromString(String(m), "text/html").body.textContent; } catch (e) {}   /* KING_TOASTTXT: names with effects come as HTML; toasts show plain text */ t.textContent = m; t.classList.remove("hidden"); t.style.animation = "none"; void t.offsetWidth; t.style.animation = ""; clearTimeout(toastT); toastT = setTimeout(() => t.classList.add("hidden"), 3600); }
 function view(v) { try { document.documentElement.removeAttribute("data-kv"); } catch (e) {} try { $("v-stats").classList.remove("sdopen"); } catch (e) {} try { window.k3dView && k3dView(v); } catch (e) {} try { document.body.classList.forEach((c) => c.startsWith("v-") && document.body.classList.remove(c)); document.body.classList.add("v-" + v); } catch (e) {} const el = $("v-" + v); if (el && !morphView.on) { el.classList.remove("enter"); void el.offsetWidth; el.classList.add("enter"); clearTimeout(el._ent); el._ent = setTimeout(() => el.classList.remove("enter"), 900); }   /* KING_STAGEQUIET: re-drawn cards must not replay the entrance */ sfx(document.body.classList.contains("ui2") ? "nav" : "click"); document.querySelectorAll(".vtab[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === v)); try { navLine(); } catch (e) {} document.querySelectorAll(".view").forEach((x) => x.classList.toggle("hidden", x.id !== "v-" + v)); $("pad").style.visibility = $("favbar").style.visibility = v === "trade" ? "" : "hidden"; $("qzbar").style.visibility = v === "trade" ? "" : "hidden"; $("tools").style.visibility = v === "trade" ? "" : "hidden"; $("app").dataset.v = v; if (v === "journal") loadJournal(); if (v === "tj" && window.JN) { stagePre("v-tj"); Promise.resolve(JN.open()).then(() => stageLoad("v-tj"), () => stageLoad("v-tj")); } /* KING_JOURNAL */ if (v === "help" && window.BOT) BOT.pageOpen(); /* KING_BOTS */ if (v === "stats") { stagePre("v-stats"); renderStats().then(() => stageLoad("v-stats"), () => stageLoad("v-stats")); } if (v === "learn") ltab(document.querySelector("#ltabs .on").dataset.l); if (v === "friends") { frHome(); ftab(document.querySelector("#ftabs .on").dataset.f); renderLB(); renderStatus(); chatSeen = Date.now(); localStorage.setItem("rw-chat-seen", chatSeen); $("chatdot").classList.add("hidden"); setTimeout(() => ($("chat").scrollTop = 1e9), 50); } if (v === "accounts") { renderAccts(); taxCalc(); } if (v === "trade") setTimeout(kChartGuard, 60); /* KING_CHARTGUARD */ if (v === "admin") loadAdmin(); if (v === "settings") { notionUI(); tsSettingsUI(); if ($("s-live1s")) $("s-live1s").checked = prefs.live1s !== false; try { connUI(); } catch (e) {} } }
 function layMenu() { const sv = prefs.saved || [];
   return layMenu2(); }
@@ -3233,7 +3308,7 @@ const _hx = (h, s, l) => { s /= 100; l /= 100; const k = (n) => (n + h / 30) % 1
   return "#" + [f(0), f(8), f(4)].map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join(""); };
 const COLGRID = (() => { const rows = [[...Array(10)].map((_, i) => _hx(0, 0, 100 - i * 11))], hues = [0, 25, 45, 120, 165, 190, 215, 245, 275, 320];
   [[90, 88], [85, 76], [80, 64], [78, 54], [70, 42], [65, 30]].forEach(([sa, li]) => rows.push(hues.map((h) => _hx(h, sa, li)))); rows[4][6] = "#2962ff"; return rows; })();
-function colGrid(cur) { const my = (prefs.myCols || []).slice(0, 10), c = (x) => `<button class="dc ${String(cur).toLowerCase() === x.toLowerCase() ? "on" : ""}" data-c="${x}" style="background:${x}" title="${x}"></button>`;
+function colGrid(cur) { const my = (prefs.myCols || []).slice(0, 10), c = (x) => `<button class="dc ${String(cur).toLowerCase() === x.toLowerCase() ? "on" : ""}" data-c="${x}" style="background:${x};--swc:${x}" title="${x}"></button>`;
   return `<div class="cgrid">${COLGRID.flat().map(c).join("")}</div><div class="cmy"><span>My colors</span>${my.map((x) => c(x).replace('class="dc', 'data-my="1" class="dc')).join("")}<label class="cadd" title="Add a custom color">+<input type="color" id="cpick" value="${/^#[0-9a-f]{6}$/i.test(cur || "") ? cur : "#2962ff"}"></label></div>`; }
 let dtbP = null, dtbT = 0;
 function dtbShow(p) { const d = hov || sel, el = $("dtb"); clearTimeout(dtbT); if (!d) { dtbT = setTimeout(() => { if (!el.matches(":hover") && !(hov || sel)) el.classList.add("hidden"); }, 450); return; }
@@ -3253,7 +3328,10 @@ function dtbShow(p) { const d = hov || sel, el = $("dtb"); clearTimeout(dtbT); i
     `<button data-act="del" class="dico" title="Delete">${SV('<path d="M5 7h14M9 7V4.5h6V7M7 7l1 13h8l1-13"/>')}</button>` +
     (pos ? "" : `<div class="dcols hidden">${colGrid(d.color)}</div>`);
   el.classList.remove("hidden"); const tw = el.offsetWidth, cx = r.left + ((x1 ?? 0) + (x2 ?? x1 ?? 0)) / 2, ty = r.top + (y < 1e8 ? y : 40) - 46;
-  el.style.left = Math.max(r.left + 4, Math.min(r.right - tw - 70, cx - tw / 2)) + "px"; el.style.top = Math.max(r.top + 4, ty) + "px"; }
+  // KING_DTBTOP (King, Dec 1: "the settings bar was in the way" while dragging a stop): the drawing settings bar sits top-centre over the charts, never on the drawing
+  { const C = $("charts").getBoundingClientRect(), L = C.left + (C.width - tw) / 2; let T = C.top + 8;
+    for (const id of ["replaybar", "favbar"]) { const b = $(id); if (!b || b.classList.contains("hidden") || b.classList.contains("docked")) continue; const r = b.getBoundingClientRect(); if (r.width && r.left < L + tw && r.right > L && r.top < T + 40 && r.bottom > T) T = r.bottom + 6; }   // never under the floating bars
+    el.style.left = Math.round(L) + "px"; el.style.top = Math.round(T) + "px"; } }
 /* confluence presets: named styles per tool (color, width, dash, fill, label), one tap to apply, optional default for new drawings */
 const PRESET_SEED = { hline: [{ name: "PDH / PDL", color: "#f5c542", w: 1, dash: "dash", label: "PDH" }, { name: "Data high / low", color: "#f0abfc", w: 1, dash: "dot", label: "Data H" }, { name: "Key level", color: "#e5e7eb", w: 2, dash: "solid", label: "" }],
   rect: [{ name: "FVG", color: "#8b5cf6", fill: 18, label: "FVG" }, { name: "IFVG", color: "#7aa7ff", fill: 18, label: "IFVG" }, { name: "Order block", color: "#2bd4a0", fill: 14, label: "OB" }, { name: "Liquidity zone", color: "#ff6b7a", fill: 10, label: "Liq" }],
@@ -3407,6 +3485,8 @@ $("favbtn").onclick = () => { prefs.favShow = !prefs.favShow; savePrefs(); favUI
 $("favbar").addEventListener("contextmenu", (e) => { const b = e.target.closest("[data-tool]"); e.preventDefault(); menu([{ h: "Favorites" }, b ? { t: "Remove " + (TOOLNAMES[b.dataset.tool] || b.dataset.tool), f: () => { prefs.favs = prefs.favs.filter((x) => x !== b.dataset.tool); savePrefs(); favUI(); } } : null, !isPhone() ? { t: $("favbar").classList.contains("docked") ? "Float it" : "Dock to top bar", f: () => { prefs.favDock = !$("favbar").classList.contains("docked"); if (prefs.favDock) delete prefs.favPos; savePrefs(); favUI(); } } : null, { t: "Hide favorites bar", f: () => { prefs.favShow = false; savePrefs(); favUI(); } }], e.clientX, e.clientY); });
 grip($("favgrip"), (e, st) => { const fb = $("favbar"), r = fb.getBoundingClientRect(); if (!st.r) st.r = r; fb.style.transform = "none"; fb.style.left = Math.max(0, Math.min(innerWidth - r.width, st.r.left + e.clientX - st.x)) + "px"; fb.style.top = Math.max(0, Math.min(innerHeight - r.height, st.r.top + e.clientY - st.y)) + "px"; },
   () => { const r = $("favbar").getBoundingClientRect(); prefs.favPos = { x: r.left, y: r.top }; savePrefs(); });
+grip($("rbgrip"), (e, st) => { const rb = $("replaybar"), r = rb.getBoundingClientRect(); if (!st.r) st.r = r; rb.style.transform = "none"; rb.style.left = Math.max(0, Math.min(innerWidth - r.width, st.r.left + e.clientX - st.x)) + "px"; rb.style.top = Math.max(0, Math.min(innerHeight - r.height, st.r.top + e.clientY - st.y)) + "px"; },
+  () => { const r = $("replaybar").getBoundingClientRect(); prefs.rbPos = { x: r.left, y: r.top }; savePrefs(); });
 grip($("toolgrip"), (e, st) => { const t = $("tools"); if (!prefs.toolsPos) { prefs.toolsPos = { x: e.clientX - 20, y: e.clientY - 10 }; toolsUI(); } if (!st.r) st.r = t.getBoundingClientRect(); t.style.left = Math.max(0, Math.min(innerWidth - 50, st.r.left + e.clientX - st.x)) + "px"; t.style.top = Math.max(0, Math.min(innerHeight - 100, st.r.top + e.clientY - st.y)) + "px"; },
   () => { const r = $("tools").getBoundingClientRect(), home = $("tools").parentElement.getBoundingClientRect();
     // KING_RAILSNAP (Nov 12 walkthrough): drag it back near its spot on the left and it docks again
@@ -3419,7 +3499,7 @@ $("sym").onchange = () => {   // switch instrument right away, at the same repla
   if (!B["1m"].bars.length) return; const v = $("sym").value;
   if (panes.length > 1 && !(prefs.sync && prefs.sync.sym)) return setPaneSym(active, v);   // multi-chart: just this chart changes, positions on the others keep running
   if (pos.qty || orders.length || busyElsewhere()) { $("sym").value = sym; return toast("Close positions and cancel orders before switching instrument"); }
-  $("start").value = fmt(loc(cursorT + 61)).replace(" ", "T"); loadReplay();
+  $("start").value = fmt(loc(cursorT + 61)).replace(" ", "T"); loadReplay.pick = true; loadReplay();
 };
 $("skipny").onclick = () => skipTo("09:30", "NY open");
 if ($("skipnext")) $("skipnext").onclick = (e) => { const r = e.target.getBoundingClientRect(), m = lhm(loc(nowT() || 0));   // KING_SKIPMENU (King, Nov 14): next session / next day / next week
@@ -3584,7 +3664,7 @@ $("ad-feat").addEventListener("change", async (e) => { const k = e.target.datase
 document.addEventListener("keydown", (e) => {
   if (["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName) || $("v-trade").classList.contains("hidden") || !$("dlg").classList.contains("hidden")) return; const k = e.key.toLowerCase(), K = prefs.keys;
   if (e.code === "Space") { e.preventDefault(); play(); } else if (e.key === "ArrowRight") { pause(); stepUnit(); } else if (e.key === "ArrowLeft") { pause(); stepBack(); }
-  else if (e.key === "Escape") { setTool("cursor"); sel = null; hideCtx(); repaintAll(); } else if ((e.key === "Delete" || e.key === "Backspace") && sel) { if (sel.state === "armed") disarmTool(sel); drawings = drawings.filter((d) => d !== sel); sel = null; repaintAll(); }
+  else if (e.key === "Escape") { setTool(ptTool()); sel = null; hideCtx(); repaintAll(); } else if ((e.key === "Delete" || e.key === "Backspace") && sel) { if (sel.state === "armed") disarmTool(sel); drawings = drawings.filter((d) => d !== sel); sel = null; repaintAll(); }
   else if (k === K.buy) market(1); else if (k === K.sell) market(-1); else if (k === K.joinbid) joinBid(); else if (k === K.joinask) joinAsk(); else if (k === K.reverse) reverse(); else if (k === K.flatten) flatten(); else if (k === K.cancel) cancelAll(); else if (k === K.be) beNow(); else if (k === K.close) closeAll();
   else if (k === K.trend) setTool("trend"); else if (k === K.hline) setTool("hline"); else if (k === K.vline) setTool("vline"); else if (k === K.rect) setTool("rect"); else if (k === K.long) setTool("long"); else if (k === K.short) setTool("short"); else if (k === K.measure) setTool("measure");
 });
@@ -3654,7 +3734,7 @@ function labelPop(d, r) { document.getElementById("lblpop")?.remove(); const el 
     const esc = (k) => { if (k.key === "Escape") { lb.remove(); removeEventListener("keydown", esc, true); } }; addEventListener("keydown", esc, true); document.body.appendChild(lb); };
   $("fxb-paste").onclick = async () => { try { const items = await navigator.clipboard.read(); for (const it of items) { const ty = it.types.find((t) => t.startsWith("image/")); if (ty) return setShot(await it.getType(ty)); } toast("No screenshot on the clipboard. Press Win+Shift+S (Mac: Cmd+Ctrl+Shift+4) first."); } catch (e) { toast("Your browser blocked the clipboard. Click in the box and press Ctrl+V instead."); } };
   $("fxb-in").addEventListener("paste", (e) => { const f = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith("image/")); if (f) { e.preventDefault(); setShot(f.getAsFile()); } });
-  $("fxb-snap").onclick = async () => { try { const cv = panes[active].chart.takeScreenshot(); setShot(await new Promise((r) => cv.toBlob(r, "image/png"))); } catch (e) { toast("Couldn't grab the chart"); } };
+  $("fxb-snap").onclick = async () => { try { const cv = kShot(panes[active]); setShot(await new Promise((r) => cv.toBlob(r, "image/png"))); } catch (e) { toast("Couldn't grab the chart"); } };
   const upShot = async () => { if (!shots.length || DEMO || !user) return ""; let out = "";
     for (const [i, x] of shots.entries()) { try { const path = `${user.id}/fix-${Date.now()}-${i + 1}.png`; const up = await sb.storage.from("shots").upload(path, x.b, { contentType: x.b.type || "image/png", upsert: true }); if (up.error) continue;
       const { data } = await sb.storage.from("shots").createSignedUrl(path, 60 * 60 * 24 * 30); if (data && data.signedUrl) out += "\n[screenshot] " + data.signedUrl; } catch (e) {} }
@@ -3798,8 +3878,18 @@ function plDays(kind, n = 10) { const a = Date.UTC(2021, 1, 1), z = Date.UTC(202
 function plUI() { const P = prefs.pl, el = $("plpill"); if (!el) return; if (!P || !P.days || !P.days.length) { el.classList.add("hidden"); return; }
   el.classList.remove("hidden"); el.title = P.name + " playlist"; el.innerHTML = `${P.i + 1}/${P.days.length}<button class="pb" id="pl-next" title="Next session" ${P.i + 1 >= P.days.length ? "disabled" : ""}>▶</button><button class="pb" id="pl-x" title="End playlist">×</button>`;
   $("pl-next").onclick = () => plGo(P.i + 1); $("pl-x").onclick = () => { prefs.pl = null; savePrefs(); plUI(); }; }
+// KING_PLDAY (King, Dec 1: "it shows 1/5 when I'm on Tuesday"): the playlist count follows the day you're actually replaying
+// (a session that starts at 6 PM belongs to the next trading day), in the pill and in the date button.
+function plSyncDay() { const P = prefs.pl, t = nowT(); if (!P || !P.days || !t) return; try { const d = fmt(loc(t + 6 * 3600)).slice(0, 10), k = P.days.indexOf(d);
+    if (k >= 0 && k !== P.i) { P.i = k; savePrefs(); plUI(); dpLabel(); } } catch (e) {} }
+setInterval(plSyncDay, 1500);
 async function plGo(i) { const P = prefs.pl; if (!P || i >= P.days.length) return; if (pos.qty || orders.length) return toast("Close positions and cancel orders first"); const was = P.days[P.i]; P.i = i; savePrefs(); plUI();
-  $("start").value = P.days[i] + "T08:30"; await loadReplay(); toast(`Playlist: day ${i + 1} of ${P.days.length}`); try { dpLabel(); } catch (e) {}
+  $("start").value = P.days[i] + "T08:30"; await loadReplay();
+  // KING_HOLIDAYSKIP (King, Dec 1: a random week "started me on Monday at 6pm"): Jun 19, 2023 was Juneteenth, so the day had no New York session
+  // and the replay jumped to that evening. A day with no session that morning is skipped to the next day's open instead.
+  try { const d = P.days[i], nv = Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), 8, 30) / 1000, want = nv - nyOffset(nv), at = nowT();
+    if (at && at - want > 8 * 3600) { if (i + 1 < P.days.length) { toast(`${new Date(d + "T12:00:00Z").toLocaleDateString([], { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" })} was a market holiday. Starting the next day at the open.`); return plGo(i + 1); } } } catch (e) {}
+  toast(`Playlist: day ${i + 1} of ${P.days.length}`); try { dpLabel(); } catch (e) {}
   // KING_PLREESE (King, Nov 28: "when you skip one, it doesn't display any of Reese's stuff"): skipping a day shows what Reese did on the day you left
   try { if (was && was !== P.days[i] && prefs.reesePop !== false) { if (!reese.length) await loadReese(); const rs = reese.filter((r) => r.day === was); if (rs.length) { const sn = seen(); rs.forEach((r) => sn.add(r.day + "|" + r.session)); prefs.seenSess = [...sn]; savePrefs();
       const first = rs.find((r) => r.dir) || rs[0]; reesePop(first); if (rs.length > 1) setTimeout(() => toast(`Reese has ${rs.length} entries on ${was}. All of them are in Learn → Reese log.`), 600); } } } catch (e) {} }
@@ -3830,7 +3920,10 @@ function csApply(p) { if (!p || p.dead) return; const C = csG(), up = C.styUp ||
   try { p.series.applyOptions({ upColor: C.body ? up : clear, downColor: C.body ? dn : clear, borderVisible: !!C.bord, borderUpColor: C.bu || up, borderDownColor: C.bd || dn, wickVisible: !!C.wick, wickUpColor: C.wu || up, wickDownColor: C.wd || dn,
       priceFormat: { type: "price", precision: C.prec === "0.01" ? 2 : C.prec === "1" ? 0 : 2, minMove: C.prec === "def" ? TICK : +C.prec }, lastValueVisible: C.last === "vl" || C.last === "v", priceLineVisible: C.last === "vl" || C.last === "l" });
     const bg = C.bgk === "solid" ? { type: "solid", color: C.bg1 } : C.bgk === "grad" ? { type: "gradient", topColor: C.bg1, bottomColor: C.bg2 } : { type: "solid", color: "transparent" }, xc = (() => { let bgc = C.bgk === "solid" ? C.bg1 : C.bgk === "grad" ? C.bg1 : null; if (!bgc) { try { bgc = kChartBg(); } catch (e) {} } return _rgba(kReadable(C.xc, bgc), 0.6); })();   // KING_XHAIR (King, Nov 24): the crosshair always contrasts
-    p.chart.applyOptions({ layout: { background: bg, textColor: C.txc, fontSize: C.font === "Press Start 2P" ? 9 : +C.txs, fontFamily: C.font ? `"${C.font}", ${C.font === "VT323" ? "monospace" : "system-ui, sans-serif"}` : "Geist, -apple-system, Segoe UI, sans-serif" }, grid: gridOpts(), rightPriceScale: { borderColor: C.lnc, scaleMargins: { top: (+C.mt || 0) / 100, bottom: (+C.mb || 0) / 100 } }, timeScale: { borderColor: C.lnc, tickMarkFormatter: blind ? undefined : csTick },
+    // KING_WMUNDER (King, Dec 1: "watermark doesn't show on charts"): the chart color is painted on the pane behind the canvas, so the watermark sits
+    // between the background and the candles on every chart (a solid chart color used to cover it)
+    try { p.el.style.background = bg.type === "gradient" ? `linear-gradient(${bg.topColor},${bg.bottomColor})` : bg.color; p.el.dataset.bg = bg.type === "gradient" ? bg.topColor : bg.color; } catch (e) {}
+    p.chart.applyOptions({ layout: { background: { type: "solid", color: "transparent" }, textColor: C.txc, fontSize: C.font === "Press Start 2P" ? 9 : +C.txs, fontFamily: C.font ? `"${C.font}", ${C.font === "VT323" ? "monospace" : "system-ui, sans-serif"}` : "Geist, -apple-system, Segoe UI, sans-serif" }, grid: gridOpts(), rightPriceScale: { borderColor: C.lnc, scaleMargins: { top: (+C.mt || 0) / 100, bottom: (+C.mb || 0) / 100 } }, timeScale: { borderColor: C.lnc, tickMarkFormatter: blind ? undefined : csTick },
       localization: blind ? {} : { timeFormatter: csHover }, crosshair: { vertLine: { color: xc, style: +C.xs }, horzLine: { color: xc, style: +C.xs } } });
   } catch (e) {}
   const L = p.el.querySelector(".legend"), nm = p.el.querySelector(".lname"), s = paneSym(p), tf = prefs.tfs[p.i] || "5m";
@@ -4034,7 +4127,7 @@ function dpYears() { const y0 = 2021, y1 = new Date(dpLast()).getUTCFullYear(); 
   { const cb = $("dp-cancel"); if (cb) { let armed = 0; cb.onclick = () => { if (!armed) { armed = 1; cb.textContent = "Click again to confirm"; cb.classList.add("armed"); setTimeout(() => { if (armed === 1) { armed = 0; cb.textContent = "Cancel this session"; cb.classList.remove("armed"); } }, 4000); return; } armed = 2; cancelSession(); }; } }   // KING_CANCELSESS
   $("dp-shot").onclick = async () => { try { const items = await navigator.clipboard.read(); for (const it of items) { const ty = it.types.find((t) => t.startsWith("image/")); if (ty) { dpClose(); return shotToReplay(await it.getType(ty)); } } } catch (e) {}
     const f = document.createElement("input"); f.type = "file"; f.accept = "image/*"; f.onchange = () => { if (f.files[0]) { dpClose(); shotToReplay(f.files[0]); } }; f.click(); };
-  $("dp-rw").onclick = () => { const d = dpRandomWeek(); dpTest(d, "Random week of " + new Date(d[0] + "T12:00:00Z").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })); };
+  $("dp-rw").onclick = () => { const d = dpRandomWeek(); dpTest(d, "Week of " + new Date(d[0] + "T12:00:00Z").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) + " - Random Week"); };   // KING_RWNAME (King, Dec 1)
   $("dpick").querySelectorAll("[data-y]").forEach((b) => b.onclick = () => dpMonths(+b.dataset.y)); }
 function dpMonths(y) { let ms = ""; for (let m = 0; m < 12; m++) { const has = dpDays(Date.UTC(y, m, 1), Date.UTC(y, m + 1, 0)).length; ms += `<button class="dp-big" data-m="${m}" ${has ? "" : "disabled"}>${DPM[m]}</button>`; }
   const cr = [["Choose dates", dpYears], [String(y), () => dpMonths(y)]];
@@ -4084,9 +4177,9 @@ async function kShowLatest() { try { sym = $("sym").value || sym; inst = INST[sy
     if (sess || $("start").value) return;   // a new session started meanwhile: leave it alone
     months = new Set(ms); olderEnd = false; B["1m"].bars = got; B["15s"].bars = []; B["15s"].i = -1;
     B["1m"].i = B["1m"].bars.length - 1; cursorT = B["1m"].bars.length ? B["1m"].bars[B["1m"].i].t : 0;
-    await loadOthers(); rebuildAll(); panes.forEach((p) => { try { p.chart.priceScale("right").applyOptions({ autoScale: true }); p.chart.timeScale().scrollToRealTime(); } catch (e) {} });
+    await loadOthers(); rebuildAll(); panes.forEach((p) => { try { autoOn(p); p.chart.timeScale().scrollToRealTime(); } catch (e) {} });
     toast("Showing the newest data. Choose dates to start a session"); } catch (e) {} }
-function dpLabel() { const b = $("choosedates"); if (!b) return; const v = $("start").value, P = prefs.pl; b.querySelector("span").textContent = P && P.days && P.days.length > 1 ? `${P.name} (${P.i + 1}/${P.days.length})` : v ? new Date(v.slice(0, 10) + "T12:00:00Z").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "Choose dates"; }
+function dpLabel() { const b = $("choosedates"); if (!b) return; const v = $("start").value, P = prefs.pl; ($("cd-lbl") || b.querySelector("span:last-of-type")).textContent = P && P.days && P.days.length > 1 ? `${P.name} (${P.i + 1}/${P.days.length})` : v ? new Date(v.slice(0, 10) + "T12:00:00Z").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "Choose dates"; }
 $("choosedates") && ($("choosedates").onclick = dpOpen); $("gotobtn") && ($("gotobtn").onclick = dpOpen);
 $("start").addEventListener("change", dpLabel); setTimeout(() => { try { dpLabel(); } catch (e) {} }, 300);
 
@@ -4117,7 +4210,7 @@ async function reeseOnChart(r) { reeseClear(); let p = panes[active] || panes[0]
   tradeNotes(r).forEach((n) => { const t = nyClock(r.day, n.t); if (t != null) reeseMk.push({ t, position: "aboveBar", color: "#8ab4ff", shape: "square", text: "Note · " + String(n.t).replace(/\s+/g, ""), note: n.x }); });
   panes.forEach((q) => { q._mkk = null; csMarks(q); }); repaintAll();
   const inData = (t) => p.candles.length && bucket(t, sec) >= p.candles[0].time && bucket(t, sec) <= p.candles[p.candles.length - 1].time;
-  if (te != null && inData(te)) try { const ts = p.chart.timeScale(), k = p.candles.findIndex((c) => c.time >= bucket(te, sec)); if (k >= 0) ts.setVisibleLogicalRange({ from: k - 50, to: k + 50 }); p.chart.priceScale("right").applyOptions({ autoScale: true }); } catch (e) {}
+  if (te != null && inData(te)) try { const ts = p.chart.timeScale(), k = p.candles.findIndex((c) => c.time >= bucket(te, sec)); if (k >= 0) ts.setVisibleLogicalRange({ from: k - 50, to: k + 50 }); autoOn(p); } catch (e) {}
   let el = $("reesepanel"); if (!el) { el = document.createElement("div"); el.id = "reesepanel"; document.body.appendChild(el); }
   el.innerHTML = `<div class="rp-h"><b>Reese · ${esc(r.day)} · ${esc(r.session)}</b><button id="rp-x" title="Hide Reese's marks">×</button></div>
     ${r.dir ? `<div class="rp-t"><span class="${r.dir > 0 ? "pos-up" : "pos-dn"}">${r.dir > 0 ? "Long" : "Short"}</span>${r.entry ? " @ " + px2(+r.entry) : ""}${r.exit ? " → " + px2(+r.exit) : ""} · <b>${esc(r.result || "")}</b>${te != null ? ` <span class="muted">· ${fmt(te).slice(11, 16)} NY</span>` : ""}</div>` : ""}
@@ -4143,7 +4236,7 @@ setTimeout(hkLabels, 400); for (const id of ["tools", "favbar"]) { const el = do
 /* KING_FOLLOW (King, Nov 14): while playing, keep the newest candle on screen (time + price) */
 function followLive() { if (prefs.follow === false) return; for (const p of panes) { if (!p || p.dead || !p.candles.length) continue; try { const ts = p.chart.timeScale(), r = ts.getVisibleLogicalRange(), n = p.candles.length;
   if (r && (r.to < n - 1 || r.from > n - 1)) { const w = r.to - r.from; ts.setVisibleLogicalRange({ from: n - 1 - w * 0.8, to: n - 1 + w * 0.2 }); }
-  const c = p.candles[n - 1], y = p.series.priceToCoordinate(c.close), h = p.el.clientHeight; if (y == null || y < 10 || y > h - 40) p.chart.priceScale("right").applyOptions({ autoScale: true }); } catch (e) {} } }
+  const c = p.candles[n - 1], y = p.series.priceToCoordinate(c.close), h = p.el.clientHeight; if (y == null || y < 10 || y > h - 40) autoOn(p); } catch (e) {} } }
 
 let rewinds = 0;   // KING_HONEST: rewinds this session
 /* KING_REWIND (King, Nov 14): "start the replay from this candle" keeps the exact same screen (no snap, no rescale) and just removes every candle after it */
@@ -4156,12 +4249,15 @@ function rewindTo(ltEnd) { const b = B["1m"]; if (!b.bars.length || b.i < 0) ret
 
 async function skipUntil(ok, name) { pause(); if (!B["1m"].bars.length) return toast("Load a chart first"); toast("Skipping to the " + name + "…"); const l0 = loc(nowT());
   for (let n = 0; n < 40000; n++) { const got = await stepFwd(false); if (got === false || got === undefined) break; if (ok(loc(nowT()), l0)) break; }
-  rebuildAll(); panes.forEach((p) => { p.chart.timeScale().scrollToRealTime(); p.chart.priceScale("right").applyOptions({ autoScale: true }); }); toast(""); }
+  rebuildAll(); panes.forEach((p) => { p.chart.timeScale().scrollToRealTime(); autoOn(p); }); toast(""); }
 
 /* KING_WMDAY (King, Nov 14): watermark = "CME MES [tf]" / weekday / time (seconds only below 1m) */
 function wmSet(p, force) { const el = p && p.el && p.el.querySelector(".wmark"); if (!el) return; const tf = prefs.tfs[p.i] || "5m", s = paneSym(p), t = nowT();
   let day = "", hm = ""; if (t) { const lt = loc(t) + (p.sec < 60 ? 0 : 0), d = new Date(lt * 1000); day = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][d.getUTCDay()];
     const hh = d.getUTCHours(), mm = String(d.getUTCMinutes()).padStart(2, "0"), ss = String(d.getUTCSeconds()).padStart(2, "0"); hm = (clock24() ? String(hh).padStart(2, "0") : ((hh + 11) % 12) + 1) + ":" + mm + (p.sec < 60 ? ":" + ss : ""); }
+  // KING_WMSHOW (King, Dec 1: "watermark doesn't show on charts"): it sits above the chart's own background (a solid chart color hid it)
+  // and takes a color that shows on that background, on every chart.
+  try { const lb = kLum(kToRgb(kChartBg())), c = lb != null && lb > 0.4 ? "20,18,14" : "255,255,255"; el.style.setProperty("--wmc", `rgba(${c},${lb > 0.4 ? 0.09 : 0.075})`); el.style.setProperty("--wmb", `rgba(${c},${lb > 0.4 ? 0.11 : 0.09})`); } catch (e) {}
   const key = s + tf + day + hm; if (!force && el.dataset.k === key) return; el.dataset.k = key;
   el.innerHTML = `<div class="wm1">CME ${esc(s)} <span class="wtf">${esc(tf)}</span></div>${day ? `<div class="wm2">${day}</div><div class="wm3">${hm}</div>` : ""}`; }
 
@@ -5081,14 +5177,14 @@ if (new URLSearchParams(location.search).has("tour10f")) setTimeout(() => { cons
 /* KING_POPCENTER (King, Dec 1: "make sure all pop outs open completely inside the window. just make them open centered"):
    the floating windows (Media, Checklist, Chart settings) open centered and fully inside the window every time; every other
    floating panel (order pad, favorites bar, bot + template pops, rate card) is pulled back inside when it would hang off the edge. */
-(() => { const CENTER = ["media", "chk", "chartset"], KEEP = ["botpop", "tplpop", "pad", "favbar", "review"], M = 12;
+(() => { const CENTER = ["media", "chk", "chartset"], KEEP = ["botpop", "tplpop", "pad", "favbar", "replaybar", "review"], M = 12;
   const shown = (el) => el && !el.classList.contains("hidden") && !el.classList.contains("popped") && getComputedStyle(el).display !== "none";
   const place = (el, x, y) => { el.style.left = Math.round(x) + "px"; el.style.top = Math.round(y) + "px"; el.style.right = "auto"; el.style.bottom = "auto"; el.style.transform = "none"; };
   function center(el) { if (!shown(el) || (el.id === "media" && prefs.media && prefs.media.big)) return;
     if (el.offsetWidth > innerWidth - 2 * M) el.style.width = innerWidth - 2 * M + "px"; if (el.offsetHeight > innerHeight - 2 * M) el.style.height = innerHeight - 2 * M + "px";
     place(el, (innerWidth - el.offsetWidth) / 2, (innerHeight - el.offsetHeight) / 2);
     if (el.id === "media" && prefs.media) { const r = el.getBoundingClientRect(); prefs.media.x = r.left; prefs.media.y = r.top; } }
-  function keep(el) { if (!shown(el) || (el.id === "favbar" && el.classList.contains("docked"))) return; const r = el.getBoundingClientRect(); if (!r.width) return;
+  function keep(el) { if (!shown(el) || el.classList.contains("docked")) return; const r = el.getBoundingClientRect(); if (!r.width) return;
     const x = Math.max(M, Math.min(r.left, innerWidth - r.width - M)), y = Math.max(M, Math.min(r.top, innerHeight - r.height - M));
     if (Math.abs(x - r.left) > 1 || Math.abs(y - r.top) > 1) place(el, x, y); }
   window.kCenterPop = center; window.kKeepPop = keep;
@@ -5096,3 +5192,13 @@ if (new URLSearchParams(location.search).has("tour10f")) setTimeout(() => { cons
       new MutationObserver(() => { const now = shown(el); if (now && !was[id]) requestAnimationFrame(() => (CENTER.includes(id) ? center : keep)(el)); was[id] = now; }).observe(el, { attributes: true, attributeFilter: ["class"] }); }); };
   watch(); setTimeout(watch, 2000); setTimeout(() => KEEP.forEach((id) => keep(document.getElementById(id))), 2500);
   addEventListener("resize", () => [...CENTER, ...KEEP].forEach((id) => keep(document.getElementById(id)))); })();
+
+/* KING_HELPBEHIND (King, Dec 1: "the position helper needs to be in the back and unclickable/hoverable when there's a tool on top of it"):
+   the quick-actions button by the latest candle steps behind and ignores the mouse while you drag anything, draw, or a drawing covers it. */
+setInterval(() => { const el = document.getElementById("chelp"); if (!el) return; let behind = !!(typeof drag !== "undefined" && drag) || !!(typeof pend !== "undefined" && pend);
+  if (!behind) try { const r = el.getBoundingClientRect(), cx = r.left + 12, cy = r.top + 12;
+    for (const p of panes) { const R = p.el.getBoundingClientRect(); if (cx < R.left || cx > R.right || cy < R.top || cy > R.bottom) continue; const x = cx - R.left, y = cy - R.top;
+      for (const d of drawings) { if (d.pane !== p.i || !d.a || !d.b) continue; const x1 = xOf(p, d.a.t), x2 = xOf(p, d.b.t); if (x1 == null || x2 == null) continue;
+        const ys = (d.type === "long" || d.type === "short") ? [d.entry, d.sl, d.tp] : [d.a.p, d.b.p], yy = ys.map((v) => yOf(p, v)).filter((v) => v != null); if (!yy.length) continue;
+        if (x >= Math.min(x1, x2) - 14 && x <= Math.max(x1, x2) + 14 && y >= Math.min(...yy) - 14 && y <= Math.max(...yy) + 14) { behind = true; break; } } if (behind) break; } } catch (e) {}
+  el.classList.toggle("behind", behind); }, 120);

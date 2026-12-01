@@ -156,7 +156,7 @@ async def main():
         # per-chart symbols: chart 2 can watch ES while chart 1 trades NQ
         await E("view('trade'); setLayout('2')"); await pg.wait_for_timeout(700)
         await E("setPaneSym(1,'ES')"); await pg.wait_for_timeout(700)
-        check("chart 2 switches to ES on its own", await E("paneSym(1)==='ES' && paneSym(0)==='NQ' && sym==='NQ'"))
+        check("chart 2 switches to ES on its own", await E("paneSym(1)==='ES' && paneSym(0)===sym && /NQ$/.test(sym)"))   # KING_SYMDEF: chart 1 is MNQ by default now
         check("chart 2 shows ES prices, chart 1 stays NQ", await E("panes[1].candles.length>0 && Math.abs(panes[1].candles.at(-1).close - panes[0].candles.at(-1).close) > 1000"), await E("[panes[0].candles.at(-1)?.close, panes[1].candles.at(-1)?.close]"))
         n1 = await E("panes[1].candles.length"); await E("stepFwd()"); await E("stepFwd()"); await pg.wait_for_timeout(200)
         check("ES chart steps with the replay", await E("panes[1].candles.at(-1).time === bucket(loc(nowT()), panes[1].sec) || panes[1].candles.length>=%d" % n1))
@@ -564,7 +564,7 @@ async def main():
         check("fib levels come from settings", await E("(prefs.fibLv=[0,0.5,1], fibList().length===3) && (prefs.fibLv=null, fibList().length===8)"))
         check("chart settings: session breaks + prev close apply", await E("(prefs.cs=Object.assign({},prefs.cs||{},{brk:true,pdc:'l'}), csApplyAll(), true) && !!panes[0].csl && 'pdc' in panes[0].csl"))
         await E("prefs.cs=Object.assign({},prefs.cs,{brk:false,pdc:'h'}); csApplyAll()")
-        check("replay controls sit on the favorites bar (desktop)", await E("!!document.querySelector('#favbar .fbreplay #play') && $('go').classList.contains('hidden')"))
+        check("replay controls sit on their own bar (desktop)", await E("!!document.querySelector('#replaybar .fbreplay #play') && $('go').classList.contains('hidden')"))   # KING_TWOBARS
         check("fix button is in the top bar", await E("!!document.querySelector('header.top #fxtop')"))
         # upgrade path (Nov 12): a friend's prefs saved by the live build (main 0e919b0) have none of tonight's fields
         errs.clear()
@@ -927,4 +927,8 @@ check("Dec 1: friend sessions = real sessions only", "KING_REALSESS" in _f3)
 check("Dec 1: real-trades import fills the Live journal", "KING_REALJOURNAL" in _src and "J.pullLive" in _jn)
 check("Dec 1: floating windows open centered and inside", "KING_POPCENTER" in _src)
 check("Dec 1: YouTube laid out like YouTube + fixed card size", "KING_YTAPP" in _src and "function ytApp" in _src and "repeat(auto-fill,240px)" in _kf)
+check("Dec 1b: toasts plain text, date button label, random week name + holiday skip, playlist follows the day", all(k in _src for k in ["KING_TOASTTXT", "cd-lbl", "KING_RWNAME", "KING_HOLIDAYSKIP", "KING_PLDAY"]))
+check("Dec 1b: symbols MNQ/MES kept per chart, split bar, two bars + favorite order, crosshair default", all(k in _src for k in ["KING_SYMDEF", "KING_SPLIT", "KING_TWOBARS", "KING_FAVORDER", "KING_CROSSDEF"]))
+check("Dec 1b: click-click drawings, kept price scale, SL/TP direction, P&L cap, TF right edge", all(k in _src for k in ["KING_CLICK2", "KING_KEEPSCALE", "KING_BRDIR", "KING_PNLCAP", "KING_TFRIGHT"]))
+check("Dec 1b: instant menus that fit, settings bar on top, helper behind, risk buttons, docked pad, watermark under candles", all(k in _src for k in ["KING_CTXFAST", "KING_DTBTOP", "KING_HELPBEHIND", "KING_RISKARROW", "KING_PADDOCK", "KING_WMUNDER"]) and "KING_SWATCH" in _kf and "KING_PNLALIGN" in _kf)
 print("PASS %d  FAIL %d" % (len(OK), len(FAIL))); print("\n".join("FAIL " + f for f in FAIL))
