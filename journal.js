@@ -502,6 +502,10 @@ async function shareCard() { const m = J.cal || new Date().toISOString().slice(0
   try { const f = new File([blob], name, { type: "image/png" }); if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f], title: name }); } catch (e) { if (e.name === "AbortError") return; }
   const u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); toast("Saved " + name); return c; }
 J.shareCard = shareCard;
+// KING_REALJOURNAL (King, Dec 1: "importing real trades doesn't sync to journal as it should"): the real-trades import in
+// Settings > Notion now also fills the Live journal from the same Notion database, and keeps it synced.
+J.pullLive = async (db) => { if (DEMO || !db) return null; await J.ensure(); const src = (J.cfg.notion = J.cfg.notion || {});
+  if (!src.live || src.live.db !== db) src.live = { db, sync: true }; else src.live.sync = true; J.books.add("live"); saveCfg(); return pullNotion("live"); };
 
 J.open = () => { wire(); return open(); };
 J.ensure = async () => { if (!J.cfg) { await loadCfg(); await loadEntries(); J.ready = true; } if (!J._loaded) { J._loaded = 1; try { const [bt, ka] = await Promise.all([db.allTrades(), db.accounts().catch(() => [])]); J.bt = bt || []; J.kacc = ka || []; } catch (e) {} } }; J.render = render; J.backupNow = backupNow; J.snapshot = snapshot; J.viewerHtml = viewerHtml; J.saveCfgPublic = saveCfg; J.mergeSchema = mergeSchema; J.pullNotion = pullNotion; J.rowFromNotion = rowFromNotion; J.openTrade = openTrade; J.openQuick = openQuick; J.agg = agg; J.applyTpl = applyTpl; J.restoreFile = restoreFile; J.saveEntry = saveEntry; J.allRows = allRows; J.groupBy = groupBy;

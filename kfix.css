@@ -156,3 +156,67 @@ body.mpop #media{position:static!important;left:auto!important;top:auto!importan
 body .ytgrid .vc{border:0!important;background:none!important;box-shadow:none!important;outline-offset:3px}
 body .ytgrid .vc .vt em{background:rgba(0,0,0,.8)!important;color:#fff!important}
 body .ytgrid .vc .vt em.ytlive{background:#cc0000!important}
+/* ===== KING_READABLE (King, Dec 1: "it always should be readable"). Surfaces and text always come from the same theme colors. ===== */
+body.ui2 .review{background:color-mix(in srgb,var(--panel) 97%,transparent);color:var(--txt);border-color:var(--edge)}
+body.ui2 .tip{background:var(--panel);color:var(--txt);border:1px solid var(--edge)}
+/* name effects: the hue stays, but it is mixed toward the text color of whatever it sits on, so it reads on every theme and card */
+.nfx-sig{--sc:color-mix(in oklab,hsl(var(--h) 85% 50%) 52%,var(--txt,#111));--sc2:color-mix(in oklab,hsl(var(--h2) 85% 50%) 52%,var(--txt,#111))}
+.sig-grad{background-image:linear-gradient(90deg,var(--sc),var(--sc2))}
+.sig-glow{color:var(--sc);text-shadow:0 0 10px color-mix(in srgb,hsl(var(--h) 90% 60%) 30%,transparent)}
+.sig-shine{background-image:linear-gradient(100deg,var(--sc) 30%,color-mix(in oklab,var(--sc2) 70%,var(--txt,#111)) 50%,var(--sc) 70%)}
+.sig-duo{color:var(--sc)}.sig-wave{color:var(--sc)}.sig-ink{color:var(--sc)}
+@keyframes sigWave{0%,60%,100%{transform:none}30%{transform:translateY(-2px);color:var(--sc2)}}
+/* Blocky: gray buttons keep white text with the block shadow, everything inside them too */
+body.ui2.at-blocky :is(button:not(.rail *):not(.s2side *):not(.setnav *):not(.atdot):not(.atc)):not(.atdot):not(.vtab){--txt:#fff;--mut:#f0f0f0}
+html body.ui2.at-blocky :is(button:not(.rail *):not(.s2side *):not(.setnav *):not(.atdot):not(.atc)):not(.atdot):not(.vtab) :is(span,b,i,em,small,.muted,.tiny):not(.pos-up):not(.pos-dn):not(.nfx):not(.nfx *):is(*,#kzR){color:#fff!important}
+body.ui2.at-blocky button .nfx-sig{--sc:#fff;--sc2:#fff;text-shadow:2px 2px 0 #3f3f3f}
+html body.ui2.at-blocky button .pos-up:is(*,#kzR){color:#0e3d02!important;text-shadow:none!important}html body.ui2.at-blocky button .pos-dn:is(*,#kzR){color:#4d0606!important;text-shadow:none!important}
+html body.ui2.at-blocky span.n:is(.n,#kzR){color:#fff!important;text-shadow:1px 1px 0 #3f3f3f}
+body.ui2.at-blocky #review .rvstrip span{color:#fff!important}
+/* Frutiger Aero: the glossy primary buttons get a deeper blue so the white label reads */
+html body.ui2.at-aero :is(button:not(.rail *):not(.s2side *):not(.setnav *):not(.atdot):not(.atc)).primary{background:linear-gradient(180deg,#5cbcf0,#1c86d6 48%,#0b67b8 52%,#1a7fce)!important;text-shadow:0 1px 1px rgba(0,30,70,.6)}
+.pod.p1 .podstep{color:color-mix(in oklab,#b08400 45%,var(--txt,#111))}.pod.p3 .podstep{color:color-mix(in oklab,#9a6436 45%,var(--txt,#111))}.pod.p2 .podstep{color:var(--mut,#777)}
+html body.ui2.at-blocky .stg :is(span,.muted,.tiny,.stk):is(*,#kzR){color:#ececec!important}
+/* ===== KING_YTAPP: YouTube laid out like YouTube (top bar, guide on the left, titled sections) ===== */
+#m-yt{container-type:inline-size}
+.ytapp{display:flex;flex-direction:column;min-height:0;height:100%;color:var(--txt)}
+.ytmast{display:flex;align-items:center;gap:12px;padding:4px 4px 10px;position:sticky;top:0;z-index:2;background:var(--panel)}
+.ytmenu,.ytout{flex:none;width:38px;height:38px;border-radius:50%;border:0!important;background:none!important;display:grid;place-items:center;color:var(--txt);cursor:pointer}
+.ytmenu:hover,.ytout:hover{background:var(--hov)!important}
+.yti{width:22px;height:22px}
+.ytlogo{display:flex;align-items:center;gap:5px;cursor:pointer;flex:none;user-select:none}.ytlogo svg{width:28px;height:20px}.ytlogo b{font:700 18px/1 var(--body);letter-spacing:-.04em;color:var(--txt)}
+.ytsearch{flex:1;display:flex;max-width:560px;margin:0 auto;min-width:0}
+.ytsearch input{flex:1;min-width:0;height:38px;padding:0 16px;border:1px solid var(--edge)!important;border-right:0!important;border-radius:20px 0 0 20px!important;background:var(--bg)!important;color:var(--txt);font:400 15px var(--body)}
+.ytsearch button{width:58px;height:38px;border:1px solid var(--edge)!important;border-radius:0 20px 20px 0!important;background:var(--panel2)!important;display:grid;place-items:center;color:var(--txt);cursor:pointer}
+.ytbody{display:flex;gap:12px;min-height:0;flex:1}
+.ytguide{flex:none;width:208px;display:flex;flex-direction:column;gap:1px;overflow-y:auto;padding-right:6px;scrollbar-width:thin}
+.ytguide hr{border:0;border-top:1px solid var(--line);margin:10px 0;width:100%}
+.ytgh{font:600 15px var(--body);padding:4px 12px 6px;color:var(--txt)}
+.ytgi{display:flex;align-items:center;gap:20px;width:100%;min-height:40px;padding:0 12px;border:0!important;border-radius:10px!important;background:none!important;color:var(--txt)!important;font:400 14px var(--body);text-align:left;cursor:pointer;box-shadow:none!important}
+.ytgi:hover{background:var(--hov)!important}.ytgi.on{background:var(--sel)!important;font-weight:600}
+.ytgi span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ytgch img,.ytgch i{flex:none;width:24px;height:24px;border-radius:50%;object-fit:cover;display:grid;place-items:center;font:600 12px var(--body);font-style:normal;background:var(--panel2)}
+.ytgmore span{padding-left:44px;color:var(--mut)}
+.ytmain{flex:1;min-width:0;overflow-y:auto;padding-right:4px}
+.ytchips{display:flex;gap:10px;overflow-x:auto;padding:0 0 12px;scrollbar-width:none}
+.ytchips button{flex:none;height:32px;padding:0 12px;border-radius:8px!important;border:0!important;background:var(--chip,rgba(0,0,0,.05))!important;color:var(--txt)!important;font:500 14px var(--body);white-space:nowrap;cursor:pointer}
+.ytchips button.on{background:var(--txt)!important;color:var(--bg)!important}
+.ytsec{margin:0 0 22px}
+.ytsh2{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font:700 20px/1.3 var(--body)!important;letter-spacing:-.01em;margin:4px 0 14px;color:var(--txt)}
+.ytsh2 span{font:400 13px var(--body);color:var(--mut)}
+.ytchhead{display:flex;align-items:center;gap:16px;margin:4px 0 18px}.ytchhead img{width:64px;height:64px;border-radius:50%}.ytchhead h2{font:700 24px var(--body)!important;margin:0}
+/* one card size: a wider window shows more cards instead of bigger ones */
+.ytapp .ytgrid{grid-template-columns:repeat(auto-fill,240px);justify-content:start;gap:22px 14px}
+.ytpl .vt em{right:6px;bottom:6px}
+/* narrow window: the guide becomes YouTube's mini guide (icons with small labels) */
+.ytapp.mini .ytguide{width:72px;padding-right:0}
+.ytapp.mini .ytguide :is(hr,.ytgh,.ytgch,.ytgmore){display:none}
+.ytapp.mini .ytgi{flex-direction:column;justify-content:center;gap:5px;min-height:70px;padding:8px 2px;font-size:10px;text-align:center}
+.ytapp.mini .ytgi span{max-width:66px}
+@container (max-width:520px){.ytlogo b{display:none}.ytapp .ytgrid{grid-template-columns:repeat(auto-fill,210px)}}
+/* Media library: the same fixed card size everywhere */
+#media .vgrid,#media.big .vgrid{grid-template-columns:repeat(auto-fill,200px);justify-content:start}
+#media .plgrid,#media.big .plgrid{grid-template-columns:repeat(auto-fill,120px);justify-content:start}
+.ytguide{position:sticky;top:52px;align-self:flex-start;max-height:calc(100% - 60px)}.ytmain{overflow:visible}
+html body .ytgrid .ytm img.yav,html body .ytgrid .ytm span.yav{width:36px!important;height:36px!important;max-width:36px;aspect-ratio:1;border-radius:50%;object-fit:cover;transform:none!important;position:static!important}
+html body .ytapp :is(h2,.ytsh2,.ytchhead h2){font-family:var(--body,Geist,system-ui,sans-serif)!important;font-weight:700!important}

@@ -91,7 +91,7 @@
   async function sessions(force) { if (!force && sessCache && Date.now() - sessAt < 30000) return sessCache;
     if (DEMO) { const d = (s) => Math.floor(Date.parse(s) / 1000), mk = (u, n, a) => a.map(([sy, st, tr, w, net, sec], k) => ({ user_id: u, name: n, session_id: u + k, sname: "", symbol: sy, start_ts: d(st), cursor_ts: d(st) + 86400 * 4, updated_at: new Date(Date.now() - (k + 1) * 36e5 * 7).toISOString(), active_secs: sec, trades: tr, wins: w, net, r: null }));
       sessCache = [...mk("demo", "You", [["NQ", "2026-10-12T22:00:00Z", 6, 4, 820, 5400], ["MNQ", "2026-09-07T22:00:00Z", 3, 1, -140, 2100]]), ...mk("b", "Ben", [["NQ", "2026-10-12T22:00:00Z", 5, 3, 410, 4800], ["ES", "2026-08-03T22:00:00Z", 4, 2, 90, 3000], ["NQ", "2026-06-15T22:00:00Z", 7, 5, 1260, 7600]]), ...mk("w", "Will", [["ES", "2026-09-02T22:00:00Z", 2, 0, -220, 1500]]), ...mk("r", "Ryan", [["MNQ", "2026-10-05T22:00:00Z", 8, 5, 360, 6900], ["NQ", "2026-07-20T22:00:00Z", 3, 2, 300, 2400]])];
-    } else { const { data, error } = await sb.rpc("friend_sessions", { per_user: 12 }); if (error) { toast(error.message); return sessCache || []; } sessCache = data || []; }
+    } else { const { data, error } = await sb.rpc("friend_sessions", { per_user: 12 }); if (error) { toast(error.message); return sessCache || []; } sessCache = (data || []).filter((x) => +x.trades > 0 || +x.active_secs >= 300); }   /* KING_REALSESS: real sessions only (a trade, or 5+ min replayed), not every date opened */
     sessCache = phSess(sessCache); sessAt = Date.now(); return sessCache; }
   async function renderSess() { const box = $("fr-sess"); box.innerHTML = '<div class="tiny muted">Loading…</div>'; const rows = await sessions(true), by = {};
     rows.forEach((x) => (by[x.user_id] = by[x.user_id] || []).push(x));
@@ -174,8 +174,8 @@
       const real = who0.filter((u) => !isPH(u)); if (real.length < who0.length) phToast(); for (const u of real) await invite(u); }; };
 
   /* ---------- chat rows: avatar, name, rank badge, time ---------- */
-  window.chatRow = function (m) { const mine = me && m.user_id === me.user_id, uid = m.user_id, rk = rankOf(uid), nm = who(uid, "trader"), t = new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), rb = rk ? `<span class="rkb">#${rk}</span>` : "";
-    return `<div class="cm ${mine ? "mine" : ""}" data-uid="${esc(uid || "")}" style="--nh:${hue(names[uid] || uid || "")}">${avatarHtml(uid, 30, "cav")}<div class="cbx"><div class="cmh"><span class="cn" data-pm="${esc(uid || "")}">${nm}</span><span class="cme">ME</span>${rb}<span class="ct">${t}</span></div><div class="cbody"><span class="cmhi"><b class="cn" data-pm="${esc(uid || "")}">${nm}</b>${rb}</span>${m.body ? `<span class="cb">${esc(m.body)}</span>` : ""}${attHtml(m.att)}<span class="ctin">${t}</span></div></div></div>`; };
+  window.chatRow = function (m) { const mine = me && m.user_id === me.user_id, uid = m.user_id, rk = rankOf(uid), nm = who(uid, "trader"), t = window.kChatTime ? kChatTime(m.created_at) : new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), tt = window.kChatTimeFull ? esc(kChatTimeFull(m.created_at)) : "", rb = rk ? `<span class="rkb">#${rk}</span>` : "";
+    return `<div class="cm ${mine ? "mine" : ""}" data-uid="${esc(uid || "")}" style="--nh:${hue(names[uid] || uid || "")}">${avatarHtml(uid, 30, "cav")}<div class="cbx"><div class="cmh"><span class="cn" data-pm="${esc(uid || "")}">${nm}</span><span class="cme">ME</span>${rb}<span class="ct" title="${tt}">${t}</span></div><div class="cbody"><span class="cmhi"><b class="cn" data-pm="${esc(uid || "")}">${nm}</b>${rb}</span>${m.body ? `<span class="cb">${esc(m.body)}</span>` : ""}${attHtml(m.att)}<span class="ctin" title="${tt}">${t}</span></div></div></div>`; };
 
   /* ---------- voice notes: waveform + transcript dropdown ---------- */
   const baseAtt = window.attHtml;

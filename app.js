@@ -2174,6 +2174,13 @@ function renderCourse() { const done = new Set(prefs.lessons || []);
   $("co-weeks").innerHTML = weekCards(wk); }
 /* KING_LEARN2 (Nov 14): real lesson content (from the Reese playbook), long dates, guided-week cards */
 const longDate = (iso) => { const d = new Date(iso + "T12:00:00Z"), n = d.getUTCDate(), s = n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"; return `${DPM[d.getUTCMonth()]} ${n}${s}, ${d.getUTCFullYear()}`; };
+// KING_CHATDATE (King, Dec 1: "chats show times but not dates"): today = time, yesterday = "Yesterday 3:14 PM", this week = "Mon 3:14 PM",
+// older = "Nov 28, 3:14 PM" (+ year when it isn't this year). Hover shows the full date.
+function kChatTime(ts) { const d = new Date(ts); if (isNaN(d)) return ""; const n = new Date(), tm = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), dd = Math.round((day(n) - day(d)) / 864e5);
+  if (dd <= 0) return tm; if (dd === 1) return "Yesterday " + tm; if (dd < 7) return d.toLocaleDateString([], { weekday: "short" }) + " " + tm;
+  return d.toLocaleDateString([], d.getFullYear() === n.getFullYear() ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" }) + ", " + tm; }
+function kChatTimeFull(ts) { const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleString([], { weekday: "long", month: "long", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }); }
+window.kChatTime = kChatTime; window.kChatTimeFull = kChatTimeFull;
 const clock24 = () => { try { return (Intl.DateTimeFormat([], { hour: "numeric" }).resolvedOptions().hourCycle || "").startsWith("h2"); } catch (e) { return false; } };
 const LESSON_BODY = [
   `<ul><li><b>Two windows:</b> the NY AM open and the evening/Asia open.</li><li><b>NY:</b> conditions are set around 9:20–9:30 ET. The opens he trades off are <b>9:30, 9:45, 10:00, 10:15</b>. Every 15m+ candle open can be a PO3.</li><li>By about <b>10:00–10:30</b> he's usually done. If 10:00 has nothing clean to manipulate into, he gets off.</li><li><b>Asia:</b> the opens are <b>6 pm</b> (Sunday's new-week gap), <b>8:00, 8:15, 8:30</b>. Many of his winning days come from here, and then he skips NY.</li><li>London is occasional. NY PM is only around FOMC.</li><li><b>Days he avoids or plays differently:</b> FOMC (nothing before the release), OPEX / NFP / Jackson Hole (continuations only), the evening before CPI, the day after a bank holiday, quiet news-free Mondays.</li></ul>`,
@@ -2316,7 +2323,7 @@ async function spUI() { const el = $("m-sp"); if (!el.querySelector("#sp-frame")
   spNow(); clearInterval(spUI.iv); spUI.iv = setInterval(() => { if (prefs.media.show && prefs.media.tab === "sp") spNow(); }, 8000); }
 
 /* ---- YouTube (Google sign-in, read-only: subscriptions + liked + search) ---- */
-let ytCl = null, ytMe = null, ytFeed = null, ytTab = "feed", ytQ = "";
+let ytCl = null, ytMe = null, ytFeed = null, ytTab = "feed", ytQ = "", ytSubs = null, ytPg = { k: "home" }, ytMini = null, ytMoreSubs = false;
 function gsi() { return window.google && google.accounts && google.accounts.oauth2 ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.onload = ok; s.onerror = () => no(new Error("Couldn't load Google sign-in")); document.head.appendChild(s); }); }
 async function ytConnect(silent) { ytConnect.again = !!silent; const id = MCFG().google; if (!id) return toast("YouTube isn't set up yet"); await gsi();
   ytCl = ytCl || google.accounts.oauth2.initTokenClient({ client_id: id, scope: "https://www.googleapis.com/auth/youtube.readonly", callback: (r) => { if (r.error) return toast("YouTube sign-in: " + r.error); jset("kz-yt", { at: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000, ok: 1 }); toast(ytConnect.again ? "YouTube is back on" : "YouTube connected"); ytFeed = null; ytUI(); } });   // KING_YTTOAST
@@ -2324,7 +2331,7 @@ async function ytConnect(silent) { ytConnect.again = !!silent; const id = MCFG()
 async function ytApi(path) { const t = jget("kz-yt"); if (!t || Date.now() > t.exp) { const e = new Error("expired"); e.exp = 1; throw e; }
   const r = await fetch("https://www.googleapis.com/youtube/v3/" + path, { headers: { Authorization: "Bearer " + t.at } }); const j = await r.json();
   if (r.status === 401) { jset("kz-yt", { ...t, exp: 0 }); const e = new Error("expired"); e.exp = 1; throw e; } if (!r.ok) throw new Error((j.error && j.error.message) || "YouTube error"); return j; }
-async function ytLoadFeed() { const subs = await ytApi("subscriptions?part=snippet&mine=true&maxResults=50&order=relevance"); const ch = (subs.items || []).slice(0, 30).map((s) => s.snippet.resourceId.channelId);
+async function ytLoadFeed() { const subs = await ytApi("subscriptions?part=snippet&mine=true&maxResults=50&order=relevance"); ytSubs = (subs.items || []).map((s) => ({ id: s.snippet.resourceId.channelId, t: s.snippet.title, av: ((s.snippet.thumbnails || {}).default || {}).url || "" })).sort((a, b) => a.t.localeCompare(b.t)); const ch = (subs.items || []).slice(0, 30).map((s) => s.snippet.resourceId.channelId);
   const per = await Promise.all(ch.map((c) => ytApi(`playlistItems?part=snippet,contentDetails&maxResults=4&playlistId=UU${c.slice(2)}`).then((j) => j.items || []).catch(() => [])));
   return ytDetails(per.flat().map((i) => ({ id: i.contentDetails.videoId, title: i.snippet.title, ch: i.snippet.videoOwnerChannelTitle || i.snippet.channelTitle, at: i.contentDetails.videoPublishedAt || i.snippet.publishedAt })).filter((v) => v.title !== "Private video").sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 100)); }
 /* KING_YTLOOK (King, Nov 28: "it should have the normal looking youtube page"): YouTube's own layout: 16:9 cards with the channel picture, title,
@@ -2347,17 +2354,58 @@ function ytRender(el, list) { const reg = list.filter((v) => !v.short).slice(0, 
 async function ytUI() { const el = $("m-yt"); if (!MCFG().google) { el.innerHTML = needSetup("YouTube"); return; } const t = jget("kz-yt");
   if (!t) { el.innerHTML = `<div class="mempty"><b>Your YouTube, next to the chart</b><span>Sign in with your own Google account to see the newest videos from your subscriptions, your liked videos, and search.</span><button class="primary small" id="yt-in">Connect YouTube</button></div>`; $("yt-in").onclick = () => ytConnect(false); return; }
   if (Date.now() > t.exp) { el.innerHTML = `<div class="mempty"><span>Google signs you out of YouTube every hour. One click to pick back up.</span><button class="primary small" id="yt-in">Continue with YouTube</button><button class="pb tiny" id="yt-out">Sign out</button></div>`; $("yt-in").onclick = () => ytConnect(true); $("yt-out").onclick = () => { jset("kz-yt", null); ytFeed = null; ytUI(); }; return; }
-  el.innerHTML = `<div class="mtools"><span class="seg mini" id="yt-t"><button data-t="feed" class="${ytTab === "feed" ? "on" : ""}">Subscriptions</button><button data-t="liked" class="${ytTab === "liked" ? "on" : ""}">Liked</button></span><input id="yt-q" placeholder="Search YouTube" value="${esc(ytQ)}"><button class="pb tiny" id="yt-out" title="Sign out of YouTube">⎋</button></div><div class="vgrid" id="yt-g"><div class="mempty"><span>Loading…</span></div></div>`;
-  $("yt-t").onclick = (e) => { const b = e.target.closest("[data-t]"); if (b) { ytTab = b.dataset.t; ytQ = ""; ytUI(); } };
-  $("yt-out").onclick = () => { try { google.accounts.oauth2.revoke(t.at); } catch (e) {} jset("kz-yt", null); ytFeed = null; ytUI(); };
-  $("yt-q").onkeydown = (e) => { if (e.key === "Enter") { ytQ = e.target.value.trim(); ytTab = ytQ ? "search" : "feed"; ytUI(); } };
-  try { let list;
-    if (ytTab === "search" && ytQ) list = ((await ytApi("search?part=snippet&type=video&maxResults=24&q=" + encodeURIComponent(ytQ))).items || []).map((i) => ({ id: i.id.videoId, title: i.snippet.title, ch: i.snippet.channelTitle, at: i.snippet.publishedAt }));
-    else if (ytTab === "liked") list = ((await ytApi("videos?part=snippet&myRating=like&maxResults=40")).items || []).map((i) => ({ id: i.id, title: i.snippet.title, ch: i.snippet.channelTitle, at: i.snippet.publishedAt }));
-    else { if (!ytFeed || Date.now() - ytFeed.t > 9e5) ytFeed = { t: Date.now(), v: await ytLoadFeed() }; list = ytFeed.v; }
-    if (ytTab !== "feed") list = await ytDetails(list); ytRender($("yt-g"), list);
-  } catch (e) { if (e.exp) return ytUI(); $("yt-g").innerHTML = `<div class="mempty"><span>${esc(e.message)}</span></div>`; } }
+  return ytApp(el, t); }
 
+/* KING_YTAPP (King, Dec 1: "nothing is titled. it needs to be exactly like youtube": recommended, subscriptions on the left, saved for later, liked):
+   the YouTube tab is laid out like YouTube on desktop: a top bar (menu, logo, search), the guide on the left (Home, Subscriptions, You:
+   Playlists / Watch later / Liked videos, your channels, Explore: Trending) and titled sections on the right. The guide shrinks to icons when
+   the window is narrow. Video cards keep one size; a wider window shows more of them. */
+const YTG1 = "yt-g1";   // built by sec() in ytApp
+const YTI = { menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', home: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/>', subs: '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M7 5h10M9 2h6"/><path d="M11 11v6l4-3z"/>',
+  you: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>', pls: '<path d="M4 6h12M4 11h12M4 16h7"/><path d="M15 14v7l5-3.5z"/>', wl: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  liked: '<path d="M7 21V10l4-7c1.5 0 2.5 1 2.2 2.6L12.6 9H19a2 2 0 0 1 2 2.3l-1.2 7.2A3 3 0 0 1 16.8 21z"/><path d="M3 10h4v11H3z"/>', trend: '<path d="M12 3c1 4 6 5.5 6 11a6 6 0 0 1-12 0c0-3 2-4.5 2-7 1.5 1 2.5 2.5 2.5 4 1-2 1.5-4.5 1.5-8z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>' };
+const ytIc = (k) => `<svg class="yti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${YTI[k]}</svg>`;
+async function ytApp(el, t) { const P = ytPg, sel = (k, id) => (P.k === k && (id == null || P.id === id) ? " on" : "");
+  const narrow = (el.clientWidth || 600) < 760, mini = ytMini == null ? narrow : ytMini;
+  const gi = (k, label, extra = "") => `<button class="ytgi${sel(k)}" data-yk="${k}" ${extra}>${ytIc(k)}<span>${label}</span></button>`;
+  const subs = ytSubs || [], shown = ytMoreSubs ? subs : subs.slice(0, 7);
+  el.innerHTML = `<div class="ytapp${mini ? " mini" : ""}"><header class="ytmast"><button class="ytmenu" id="yt-menu" title="Menu" aria-label="Menu">${ytIc("menu")}</button>
+      <span class="ytlogo" data-yk="home" role="button" tabindex="0"><svg viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#ff0033"/><path d="M11 6v8l7-4z" fill="#fff"/></svg><b>YouTube</b></span>
+      <form class="ytsearch" id="yt-sf"><input id="yt-q" placeholder="Search" value="${esc(ytQ)}" autocomplete="off"><button type="submit" title="Search" aria-label="Search">${ytIc("search")}</button></form>
+      <button class="ytout" id="yt-out" title="Sign out of YouTube" aria-label="Sign out of YouTube">${ytIc("out")}</button></header>
+    <div class="ytbody"><nav class="ytguide" aria-label="YouTube">${gi("home", "Home")}${gi("subs", "Subscriptions")}<hr>
+      <div class="ytgh">You</div>${gi("pls", "Playlists")}${gi("wl", "Watch later")}${gi("liked", "Liked videos")}
+      ${subs.length ? `<hr><div class="ytgh">Subscriptions</div>${shown.map((c) => `<button class="ytgi ytgch${sel("ch", c.id)}" data-yk="ch" data-id="${esc(c.id)}" data-t="${esc(c.t)}" title="${esc(c.t)}">${c.av ? `<img src="${esc(c.av)}" alt="" loading="lazy">` : `<i>${esc(c.t.charAt(0))}</i>`}<span>${esc(c.t)}</span></button>`).join("")}${subs.length > 7 ? `<button class="ytgi ytgmore" id="yt-more"><span>${ytMoreSubs ? "Show fewer" : `Show ${subs.length - 7} more`}</span></button>` : ""}` : ""}
+      <hr><div class="ytgh">Explore</div>${gi("trend", "Trending")}</nav>
+      <main class="ytmain" id="yt-main"><div class="mempty"><span>Loading…</span></div></main></div></div>`;
+  const go = (pg) => { ytPg = pg; if (pg.k !== "search") ytQ = ""; ytUI(); };
+  el.querySelector(".ytapp").onclick = (e) => { const b = e.target.closest("[data-yk]"); if (b) go({ k: b.dataset.yk, id: b.dataset.id, t: b.dataset.t }); };
+  $("yt-menu").onclick = (e) => { e.stopPropagation(); ytMini = !mini; ytUI(); };
+  const more = $("yt-more"); if (more) more.onclick = (e) => { e.stopPropagation(); ytMoreSubs = !ytMoreSubs; ytUI(); };
+  $("yt-sf").onsubmit = (e) => { e.preventDefault(); ytQ = $("yt-q").value.trim(); if (ytQ) go({ k: "search" }); else go({ k: "home" }); };
+  $("yt-out").onclick = () => { try { google.accounts.oauth2.revoke(t.at); } catch (x) {} jset("kz-yt", null); ytFeed = null; ytSubs = null; ytPg = { k: "home" }; ytUI(); };
+  const main = $("yt-main"), sec = (title, id, sub) => `<section class="ytsec"><h2 class="ytsh2">${title}${sub ? `<span>${sub}</span>` : ""}</h2><div id="${id}"></div></section>`;
+  const grid = async (id, list) => { const g = $(id); if (g) ytRender(g, list); };
+  const feed = async () => { const had = !!ytSubs; if (!ytFeed || Date.now() - ytFeed.t > 9e5) ytFeed = { t: Date.now(), v: await ytLoadFeed() }; if (!had && ytSubs && ytSubs.length) setTimeout(ytUI, 0); return ytFeed.v; };
+  const trending = async (n) => ytDetails(((await ytApi(`videos?part=snippet&chart=mostPopular&maxResults=${n}&regionCode=US`)).items || []).map((i) => ({ id: i.id, title: i.snippet.title, ch: i.snippet.channelTitle, at: i.snippet.publishedAt })));
+  const fromItems = (j) => (j.items || []).filter((i) => i.snippet && i.snippet.title !== "Private video" && i.snippet.title !== "Deleted video").map((i) => ({ id: (i.contentDetails || {}).videoId || (i.snippet.resourceId || {}).videoId, title: i.snippet.title, ch: i.snippet.videoOwnerChannelTitle || i.snippet.channelTitle, at: (i.contentDetails || {}).videoPublishedAt || i.snippet.publishedAt }));
+  try {
+    if (P.k === "home") { main.innerHTML = (subs.length ? `<div class="ytchips"><button class="on" data-yk="home">All</button>${subs.slice(0, 10).map((c) => `<button data-yk="ch" data-id="${esc(c.id)}" data-t="${esc(c.t)}">${esc(c.t)}</button>`).join("")}</div>` : "")
+        + sec("Latest from your subscriptions", "yt-g1") + sec("Trending", "yt-g2", "Popular on YouTube right now");
+      const [f, tr] = await Promise.all([feed(), trending(12).catch(() => [])]); await grid("yt-g1", f.slice(0, 24)); await grid("yt-g2", tr); }
+    else if (P.k === "subs") { main.innerHTML = sec("Subscriptions", "yt-g1", "Newest uploads from the channels you follow"); await grid("yt-g1", await feed()); }
+    else if (P.k === "liked") { main.innerHTML = sec("Liked videos", "yt-g1"); await grid("yt-g1", await ytDetails(((await ytApi("videos?part=snippet&myRating=like&maxResults=50")).items || []).map((i) => ({ id: i.id, title: i.snippet.title, ch: i.snippet.channelTitle, at: i.snippet.publishedAt })))); }
+    else if (P.k === "trend") { main.innerHTML = sec("Trending", "yt-g1", "Popular on YouTube right now"); await grid("yt-g1", await trending(36)); }
+    else if (P.k === "wl") { main.innerHTML = sec("Watch later", "yt-g1"); let l = []; try { l = fromItems(await ytApi("playlistItems?part=snippet,contentDetails&maxResults=50&playlistId=WL")); } catch (x) { if (x.exp) throw x; }
+      if (l.length) await grid("yt-g1", await ytDetails(l)); else $(YTG1).innerHTML = '<div class="mempty"><span>YouTube keeps Watch later private from other apps, so it can\'t show here. Save videos to one of your playlists and they show up under Playlists.</span><button class="small" data-yk="pls">Open Playlists</button></div>'; }
+    else if (P.k === "pls") { main.innerHTML = sec("Playlists", "yt-g1"); const j = await ytApi("playlists?part=snippet,contentDetails&mine=true&maxResults=50"), g = $(YTG1); g.className = "ytgrid";
+      g.innerHTML = (j.items || []).map((p) => `<button class="vc ytc ytpl" data-yk="pl" data-id="${esc(p.id)}" data-t="${esc(p.snippet.title)}"><span class="vt"><img loading="lazy" src="${esc((((p.snippet.thumbnails || {}).medium) || {}).url || "")}" alt=""><em>${(p.contentDetails || {}).itemCount || 0} videos</em></span><span class="ytx"><b>${esc(p.snippet.title)}</b><i>View full playlist</i></span></button>`).join("") || '<div class="mempty"><span>No playlists yet. Make one on YouTube and it shows up here.</span></div>'; }
+    else if (P.k === "pl") { main.innerHTML = sec(esc(P.t || "Playlist"), "yt-g1"); await grid("yt-g1", await ytDetails(fromItems(await ytApi(`playlistItems?part=snippet,contentDetails&maxResults=50&playlistId=${encodeURIComponent(P.id)}`)))); }
+    else if (P.k === "ch") { const c = subs.find((x) => x.id === P.id) || { t: P.t || "Channel" };
+      main.innerHTML = `<div class="ytchhead">${c.av ? `<img src="${esc(c.av)}" alt="">` : ""}<h2>${esc(c.t)}</h2></div>` + sec("Videos", "yt-g1"); await grid("yt-g1", await ytDetails(fromItems(await ytApi(`playlistItems?part=snippet,contentDetails&maxResults=36&playlistId=UU${String(P.id).slice(2)}`)))); }
+    else if (P.k === "search") { main.innerHTML = sec(`Results for “${esc(ytQ)}”`, "yt-g1"); await grid("yt-g1", await ytDetails(((await ytApi("search?part=snippet&type=video&maxResults=30&q=" + encodeURIComponent(ytQ))).items || []).map((i) => ({ id: i.id.videoId, title: i.snippet.title, ch: i.snippet.channelTitle, at: i.snippet.publishedAt })))); }
+  } catch (e) { if (e.exp) return ytUI(); main.innerHTML = `<div class="mempty"><span>${esc(e.message)}</span></div>`; } }
 addEventListener("message", async (e) => { if (e.origin !== location.origin || !e.data || e.data.type !== "kz-oauth") return; const q = new URLSearchParams(e.data.search || "");
   if ((q.get("state") || "").startsWith("sp.")) { if (q.get("error")) return toast("Spotify: " + q.get("error")); if (q.get("state") !== "sp." + spConnect.st || !spV) return toast("Spotify sign-in expired, try again");
     try { await spToken({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: REDIR, code_verifier: spV }); spV = null; spMe = spPls = null; toast("✅ Spotify connected"); spUI(); } catch (er) { toast(er.message); } } });
@@ -2562,7 +2610,7 @@ async function renderSg() { let list = []; if (DEMO) list = mem.sg || []; else {
     ${isAdmin ? `<select data-st="${x.id}">${Object.keys(ST).map((s) => `<option value="${s}" ${s === x.status ? "selected" : ""}>${ST[s]}</option>`).join("")}</select>` : ""}</div>`).join("") || '<div class="empty">Nothing yet. Spot a bug or want something? Send it.</div>'; }
 async function addSg() { const b = $("sg-text").value.trim(); if (b.length < 3) return; const kind = $("sg-kind").value; if (DEMO) (mem.sg = mem.sg || []).push({ id: "g" + Date.now(), user_id: "demo", body: b, kind, status: "new", votes: [], created_at: new Date().toISOString() }); else { const { error } = await sb.from("suggestions").insert({ body: b, kind }); if (error) return toast(error.message); } $("sg-text").value = ""; renderSg(); }
 function chatRow(m) { const mine = me && m.user_id === me.user_id, uid = m.user_id;   // KING_FRIENDS2: avatar merged with the bubble; avatar + name open the person menu (click or right-click)
-  return `<div class="cm ${mine ? "mine" : ""}" data-uid="${esc(uid || "")}">${avatarHtml(uid, 30, "cav")}<div class="cbx"><div class="cmh"><span class="cn" data-pm="${esc(uid || "")}">${who(uid, "trader")}</span><span class="ct">${new Date(m.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span></div>${m.body ? `<span class="cb">${esc(m.body)}</span>` : ""}${attHtml(m.att)}</div></div>`; }
+  return `<div class="cm ${mine ? "mine" : ""}" data-uid="${esc(uid || "")}">${avatarHtml(uid, 30, "cav")}<div class="cbx"><div class="cmh"><span class="cn" data-pm="${esc(uid || "")}">${who(uid, "trader")}</span><span class="ct" title="${esc(kChatTimeFull(m.created_at))}">${kChatTime(m.created_at)}</span></div>${m.body ? `<span class="cb">${esc(m.body)}</span>` : ""}${attHtml(m.att)}</div></div>`; }
 async function initChat() { let list = [];
   if (window.kDM && kDM.to && kDM.isLocal(kDM.to)) list = kDM.localList(kDM.to);   // KING_DMSIDE: practice chats with placeholder friends stay on this device
   else if (DEMO) list = mem.msgs || (mem.msgs = [{ id: 1, user_id: "b", body: "who's backtesting tonight", created_at: new Date(Date.now() - 6e5).toISOString() }]);
@@ -2709,6 +2757,7 @@ async function nImport(quiet) {
   try { const r = await notion("import"); const _seen = new Set(); realTrades = r.trades.map((x) => ({ t: realUnix(x), sym: symRoot(x.symbol), side: x.side, entry: x.entry, exit: x.exit, pnl: x.pnl, qty: x.qty, title: x.title, url: x.url })).filter((x) => { if (!x.t) return false; const k = x.url || [x.t, x.side, x.pnl, x.entry].join("|"); if (_seen.has(k)) return false; _seen.add(k); return true; });   // KING_REALMARKS: no duplicate rows
     localStorage.setItem(RKEY(), JSON.stringify(realTrades)); localStorage.setItem(RKEY() + "-t", Date.now());
     $("n-impinfo").textContent = realTrades.length + " real trades loaded" + (r.trades.length > realTrades.length ? ` (${r.trades.length - realTrades.length} skipped: no date)` : ""); panes.forEach((p) => p && (p._mkk = null));
+    try { const db = $("n-src") && $("n-src").value; if (db && window.JN && JN.pullLive) { const j = await JN.pullLive(db); if (j) $("n-impinfo").textContent += ` · Live journal: ${j.add} new, ${j.upd} updated`; } } catch (e) { $("n-impinfo").textContent += " · Journal: " + e.message; }   // KING_REALJOURNAL
   } catch (e) { $("n-impinfo").textContent = "Import: " + e.message; }
 }
 async function notionUI() {
@@ -4777,7 +4826,7 @@ const STYLE_THEMES = {
   anim: { nm: "Animated", sub: "Moving aurora", base: "dark", v: { bg: "#07070c", panel: "rgba(14,14,24,.72)", panel2: "rgba(22,22,36,.78)", txt: "#eef0ff", mut: "#9ea3c4", line: "140,160,255", ink: "#7cc4ff", inktxt: "#07070c", blue: "#7cc4ff", up: "#5af0b0", dn: "#ff6b8a" }, sw: ["#07070c", "#7cc4ff", "#5af0b0"] } };
 function rainbowPal(h, shade, vib) {
   const k = Math.max(0, Math.min(100, vib ?? 60)) / 100, S = (s) => Math.round(6 + (s - 6) * k), c = (s, l) => `hsl(${h} ${S(s)}% ${l}%)`;
-  const yl = h > 35 && h < 70;   // yellows need darker ink to read
+  const yl = h > 35 && h < 175;   // KING_READABLE: yellows and greens need darker ink to read
   const P = { pastel: ["light", c(60, 95), c(70, 98), c(50, 91), c(30, 13), c(18, 38), c(70, yl ? 32 : 45), "#ffffff"],
     light: ["light", c(55, 90), c(60, 95), c(50, 85), c(35, 12), c(22, 34), c(80, yl ? 30 : 40), "#ffffff"],
     mid: ["light", c(62, yl ? 64 : 70), c(60, yl ? 72 : 78), c(58, yl ? 58 : 64), c(45, 9), c(30, 22), c(70, 18), c(60, 92)],
@@ -4831,7 +4880,16 @@ function ui2Apply() { const m = ui2Mode(), skin = !!siteSkin(), on = !!m, B = do
   try { themeUI(on); } catch (e) {}
   try { appTheme(on); } catch (e) {}
   if (on) B.classList.remove("glass"); else B.classList.toggle("glass", prefs.glass !== false);   // KING_FLAT (Nov 22): no Apple-glass look in the new look; flat bars, frosted glass only on things that float
-  ui2Banner(on ? m : ""); lookSave(); }
+  try { kLookSync(); } catch (e) {} ui2Banner(on ? m : ""); lookSave(); }
+// KING_LOOKSYNC (King, Dec 1: "it always should be readable"): the light/dark classes always follow the TEXT color really in use.
+// Popups (rate card, tooltips, menus) pick their surface from ui2-light / ui2-dark; if a theme mix (e.g. "My chart theme" + a skin)
+// left dark surfaces with dark text, this flips the classes so surface and text always match. Runs after every look change.
+function kToRgb(c) { try { const g = kToRgb.g || (kToRgb.g = document.createElement("canvas").getContext("2d")); g.fillStyle = "#010203"; g.fillStyle = String(c || "").trim(); const v = g.fillStyle; return v === "#010203" && !/^#010203$/i.test(String(c).trim()) ? null : v; } catch (e) { return null; } }
+function kLookSync() { const B = document.body; if (!B || !B.classList.contains("ui2") || kLookSync.busy) return; kLookSync.busy = true;
+  try { for (let k = 0; k < 2; k++) { const L = kLum(kToRgb(getComputedStyle(B).getPropertyValue("--txt"))); if (L == null) break; const lightUI = L < 0.35;
+      if (B.classList.contains("ui2-light") === lightUI && B.classList.contains("ui2-dark") !== lightUI && B.classList.contains("ui2-ivory") === lightUI && B.classList.contains("ui2-onyx") !== lightUI) break;
+      B.classList.toggle("ui2-light", lightUI); B.classList.toggle("ui2-dark", !lightUI); B.classList.toggle("ui2-ivory", lightUI); B.classList.toggle("ui2-onyx", !lightUI); } } finally { kLookSync.busy = false; } }
+(() => { let q = 0; try { new MutationObserver(() => { if (kLookSync.busy || q) return; q = requestAnimationFrame(() => { q = 0; kLookSync(); }); }).observe(document.body, { attributes: true, attributeFilter: ["class", "style"] }); } catch (e) {} })();
 // KING_LOOKSAVE (Nov 22): remember the exact look (classes + colors) per person so a refresh paints it from the first frame (see the inline script in index.html)
 function lookSave() { try { const B = document.body, c = [...B.classList].filter((x) => /^(ui2|at-|apptheme|themed|skinon|skin-|waifu)/.test(x)).join(" "), v = {};
   for (let i = 0; i < B.style.length; i++) { const k = B.style[i]; if (k.startsWith("--")) v[k] = B.style.getPropertyValue(k); }
@@ -5019,3 +5077,22 @@ if (new URLSearchParams(location.search).has("tour10f")) setTimeout(() => { cons
           const { error } = await sb.auth.updateUser({ password: p }); if (error) { toast(error.message); return setTimeout(ask, 50); } toast("Password saved. You're signed in."); setTimeout(() => location.replace(location.pathname), 800); } }]);
     setTimeout(ask, 300); });
 })();
+
+/* KING_POPCENTER (King, Dec 1: "make sure all pop outs open completely inside the window. just make them open centered"):
+   the floating windows (Media, Checklist, Chart settings) open centered and fully inside the window every time; every other
+   floating panel (order pad, favorites bar, bot + template pops, rate card) is pulled back inside when it would hang off the edge. */
+(() => { const CENTER = ["media", "chk", "chartset"], KEEP = ["botpop", "tplpop", "pad", "favbar", "review"], M = 12;
+  const shown = (el) => el && !el.classList.contains("hidden") && !el.classList.contains("popped") && getComputedStyle(el).display !== "none";
+  const place = (el, x, y) => { el.style.left = Math.round(x) + "px"; el.style.top = Math.round(y) + "px"; el.style.right = "auto"; el.style.bottom = "auto"; el.style.transform = "none"; };
+  function center(el) { if (!shown(el) || (el.id === "media" && prefs.media && prefs.media.big)) return;
+    if (el.offsetWidth > innerWidth - 2 * M) el.style.width = innerWidth - 2 * M + "px"; if (el.offsetHeight > innerHeight - 2 * M) el.style.height = innerHeight - 2 * M + "px";
+    place(el, (innerWidth - el.offsetWidth) / 2, (innerHeight - el.offsetHeight) / 2);
+    if (el.id === "media" && prefs.media) { const r = el.getBoundingClientRect(); prefs.media.x = r.left; prefs.media.y = r.top; } }
+  function keep(el) { if (!shown(el) || (el.id === "favbar" && el.classList.contains("docked"))) return; const r = el.getBoundingClientRect(); if (!r.width) return;
+    const x = Math.max(M, Math.min(r.left, innerWidth - r.width - M)), y = Math.max(M, Math.min(r.top, innerHeight - r.height - M));
+    if (Math.abs(x - r.left) > 1 || Math.abs(y - r.top) > 1) place(el, x, y); }
+  window.kCenterPop = center; window.kKeepPop = keep;
+  const was = {}; const watch = () => { [...CENTER, ...KEEP].forEach((id) => { const el = document.getElementById(id); if (!el || el._kpc) return; el._kpc = 1; was[id] = shown(el);
+      new MutationObserver(() => { const now = shown(el); if (now && !was[id]) requestAnimationFrame(() => (CENTER.includes(id) ? center : keep)(el)); was[id] = now; }).observe(el, { attributes: true, attributeFilter: ["class"] }); }); };
+  watch(); setTimeout(watch, 2000); setTimeout(() => KEEP.forEach((id) => keep(document.getElementById(id))), 2500);
+  addEventListener("resize", () => [...CENTER, ...KEEP].forEach((id) => keep(document.getElementById(id)))); })();
