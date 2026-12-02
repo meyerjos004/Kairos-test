@@ -312,7 +312,7 @@ async function loadReplay() { try { execs.length = 0; } catch (e) {} if (duel &&
   cursorT = t0 - 1; for (const tf of ["1m", "15s"]) { const bs = B[tf].bars; let k = -1; for (let j = 0; j < bs.length && bs[j].t <= cursorT; j++) k = j; B[tf].i = k; }
   await loadOthers();
   await acctStart();
-  try { sess = await db.newSession({ name: sym + " " + fmt(loc(t0)), symbol: sym, start_ts: t0, cursor_ts: t0, tf: prefs.tfs[0], account_start: startBal, risk_pct: prefs.riskp, rules: { dll: prefs.dll, mdd: prefs.mdd, ptg: prefs.ptg }, ...(acct ? { account_id: acct.id } : {}) }); }
+  try { sess = await db.newSession({ name: sym + " " + fmt(loc(t0)), symbol: sym, start_ts: t0, cursor_ts: t0, tf: prefs.tfs[0], account_start: startBal, risk_pct: prefs.riskp, rules: { dll: prefs.dll, mdd: prefs.mdd, ptg: prefs.ptg, src: loadReplay.fromDate ? "date" : "view" }, ...(acct ? { account_id: acct.id } : {}) }); loadReplay.fromDate = false; }   // KING_REALSESS2 (King, Dec 2): only a session started by picking a date counts as a session for friends
   catch (e) { return toast("Could not start a session: " + e.message); }
   hist = []; lock = null; alerts = []; rebuildAll(); drawAlerts();
   { const ev = (prefs.notif || {}).news === false ? [] : econOn(new Date(loc(t0) * 1000).toISOString().slice(0, 10)); if (ev.length) setTimeout(() => toast("📅 News today: " + ev.map((e) => `${e.name} ${e.hm} ET`).join(", ")), 900); } panes.forEach((p) => p.chart.timeScale().scrollToRealTime()); toast(""); prefs.sym = sym; savePrefs();
@@ -3884,7 +3884,7 @@ function plSyncDay() { const P = prefs.pl, t = nowT(); if (!P || !P.days || !t) 
     if (k >= 0 && k !== P.i) { P.i = k; savePrefs(); plUI(); dpLabel(); } } catch (e) {} }
 setInterval(plSyncDay, 1500);
 async function plGo(i) { const P = prefs.pl; if (!P || i >= P.days.length) return; if (pos.qty || orders.length) return toast("Close positions and cancel orders first"); const was = P.days[P.i]; P.i = i; savePrefs(); plUI();
-  $("start").value = P.days[i] + "T08:30"; await loadReplay();
+  $("start").value = P.days[i] + "T08:30"; loadReplay.fromDate = true; await loadReplay();
   // KING_HOLIDAYSKIP (King, Dec 1: a random week "started me on Monday at 6pm"): Jun 19, 2023 was Juneteenth, so the day had no New York session
   // and the replay jumped to that evening. A day with no session that morning is skipped to the next day's open instead.
   try { const d = P.days[i], nv = Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), 8, 30) / 1000, want = nv - nyOffset(nv), at = nowT();
@@ -4099,7 +4099,7 @@ function dpShell(crumbs, body) { const ttl = (() => { const c = crumbs.map((x) =
   $("dpick").innerHTML = `<div class="dp"><div class="dp-title">${esc(ttl.toUpperCase())}</div><div class="dp-top"><div class="dp-crumbs">${crumbs.map((c, i) => `<button class="dp-cr" data-cr="${i}">${esc(c[0])}</button>`).join('<span class="dp-sep">›</span>')}</div><button class="dp-x" title="Close">×</button></div>${body}</div>`;
   $("dpick").querySelector(".dp-x").onclick = dpClose; $("dpick").querySelectorAll(".dp-cr").forEach((b) => b.onclick = () => crumbs[+b.dataset.cr][1]()); }
 async function dpTest(days, name) { if (!days.length) return toast("No trading days there"); if (DP.onPick) { const cb = DP.onPick; DP.onPick = null; dpClose(); return cb(days, name); } if (pos.qty || orders.length) return toast("Close positions and cancel orders first"); dpClose();
-  if (days.length === 1) { prefs.pl = null; savePrefs(); plUI(); blind = null; blindUI(); $("start").value = days[0] + "T08:30"; await loadReplay(); dpLabel(); return; }
+  if (days.length === 1) { prefs.pl = null; savePrefs(); plUI(); blind = null; blindUI(); $("start").value = days[0] + "T08:30"; loadReplay.fromDate = true; await loadReplay(); dpLabel(); return; }
   prefs.pl = { name, days, i: 0 }; savePrefs(); await plGo(0); dpLabel(); }
 /* KING_DATEPICK2 (King, Nov 14 round 2): any date format + typos, year → months with "Select specific date range" on top, real calendar timelines, random week here */
 function dpFuzzyMonth(w) { w = w.toLowerCase().replace(/[^a-z]/g, ""); if (w.length < 3) return -1; let best = -1, bd = 9;

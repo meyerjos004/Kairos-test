@@ -923,7 +923,7 @@ _f3 = open(ROOT + "/friends3.js").read(); _jn = open(ROOT + "/journal.js").read(
 check("Dec 1: light/dark classes follow the real text color (popups always readable)", "KING_LOOKSYNC" in _src and "function kLookSync" in _src and "KING_READABLE" in _kf)
 check("Dec 1: name effects + podium + Blocky/Aero/green shades readable", "--sc:color-mix" in _kf and "h < 175" in _src and "at-aero" in _kf)
 check("Dec 1: chat times show the date", "KING_CHATDATE" in _src and "kChatTime" in _f3)
-check("Dec 1: friend sessions = real sessions only", "KING_REALSESS" in _f3)
+check("Dec 2: friend sessions = only sessions started from a date (or with trades)", "KING_REALSESS2" in _src and "fromDate" in _src)
 check("Dec 1: real-trades import fills the Live journal", "KING_REALJOURNAL" in _src and "J.pullLive" in _jn)
 check("Dec 1: floating windows open centered and inside", "KING_POPCENTER" in _src)
 check("Dec 1: YouTube laid out like YouTube + fixed card size", "KING_YTAPP" in _src and "function ytApp" in _src and "repeat(auto-fill,240px)" in _kf)
