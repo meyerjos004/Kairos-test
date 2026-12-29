@@ -253,6 +253,8 @@ function addM(ym, n) { const [y, m] = ym.split("-").map(Number); return new Date
 const mem = { trades: [] };
 const db = {
   async newSession(row) { if (DEMO) return { id: "s" + Date.now(), ...row }; const { data, error } = await sb.from("sessions").insert(row).select().single(); if (error) throw error; return data; },
+  async openSession(id) { const { data, error } = await sb.from("sessions").select("*").eq("id", id).maybeSingle(); if (error) throw error; return data; },   // KING_RESUME
+  async sessTrades(id) { const { data, error } = await sb.from("trades").select("*").eq("session_id", id).order("t_exit").limit(5000); if (error) throw error; return data || []; },
   saveCursor(id, ts) { if (!DEMO) sb.from("sessions").update({ cursor_ts: ts, updated_at: new Date().toISOString() }).eq("id", id).then(() => {}); },
   async addTrade(row) { if (DEMO) { const r = { id: "t" + Math.random().toString(36).slice(2), ...row }; mem.trades.push(r); return r; } const { data, error } = await sb.from("trades").insert(row).select().single(); if (error) throw error; return data; },
   async trades(sym) { if (DEMO) return mem.trades.filter((t) => !sym || t.symbol === sym); let q = sb.from("trades").select("*").order("t_exit").limit(5000); if (sym) q = q.eq("symbol", sym); const { data } = await q; return data || []; },
@@ -296,7 +298,9 @@ const paneSec = (i) => SEC[prefs.tfs[i] || "5m"];
 function lastBar() { const a = B["1m"].bars[B["1m"].i], b = need15 ? B["15s"].bars[B["15s"].i] : null; if (!a) return b; if (!b) return a; return b.t >= a.t ? b : a; }
 const last = () => (lastBar() ? lastBar().c : null);
 const nowT = () => cursorT;
-async function loadReplay() { try { execs.length = 0; } catch (e) {} if (duel && duel.fin) { duel = null; try { livePill(); } catch (e) {} }   // KING_DUEL: a finished 1v1 clears when you load anything else
+async function loadReplay() { const my = (loadReplay.n = (loadReplay.n || 0) + 1), stale = () => my !== loadReplay.n;   // KING_RESUME: two loads at once (a double click) used to make two sessions; only the newest one goes on
+  let back = loadReplay.back || null; loadReplay.back = null; if (back && back.sess !== sess && back.live) back = null; if (!back) openSave();
+  try { execs.length = 0; } catch (e) {} if (duel && duel.fin) { duel = null; try { livePill(); } catch (e) {} }   // KING_DUEL: a finished 1v1 clears when you load anything else
   pause(); if (pos.qty || orders.length || busyElsewhere()) return toast("Close positions and cancel orders first (on every chart)");
   for (const k of Object.keys(CTX)) delete CTX[k];
   // KING_SYMDEF (King, Dec 1: a random week started the left chart on ES and the right on MNQ): every chart keeps ITS saved symbol (default MNQ left,
@@ -304,21 +308,49 @@ async function loadReplay() { try { execs.length = 0; } catch (e) {} if (duel &&
   prefs.syms = prefs.syms || []; if (!prefs.syms[0]) prefs.syms[0] = "MNQ"; if (!prefs.syms[1]) prefs.syms[1] = "MES";
   if (!(prefs.sync && prefs.sync.sym)) { if (loadReplay.pick) prefs.syms[active] = $("sym").value; panes.forEach((p) => { if (!prefs.syms[p.i]) prefs.syms[p.i] = p.i % 2 ? "MES" : "MNQ"; }); $("sym").value = prefs.syms[active] || "MNQ"; }
   loadReplay.pick = false; sym = $("sym").value; inst = INST[sym]; need15 = lock15 || panes.some((p) => paneSec(p.i) < 60);
+  if (back) $("start").value = fmt(loc(back.t)).replace(" ", "T");
   const s = $("start").value; if (!s) return toast("Pick a start date and time"); if (!DEMO && !blind) { prefs.lastStart = s; prefs.lastSym = $("sym").value; savePrefs(); } const t0 = nyToUtc(s), ym = ymOf(t0);
   olderEnd = false; toast("Loading " + sym + "…"); months = new Set([-6, -5, -4, -3, -2, -1, 0, 1].map((k) => addM(ym, k)));   // KING_6MO: 6 months of history behind the start
-  for (const tf of ["1m", "15s"]) { B[tf].bars = []; B[tf].i = -1; if (tf === "15s" && !need15) continue; B[tf].bars = (await Promise.all(tfMonths(tf).map((m) => loadMonth(inst.data, tf, m)))).flat().sort((a, b) => a.t - b.t); }
+  for (const tf of ["1m", "15s"]) { B[tf].bars = []; B[tf].i = -1; if (tf === "15s" && !need15) continue; const got = (await Promise.all(tfMonths(tf).map((m) => loadMonth(inst.data, tf, m)))).flat().sort((a, b) => a.t - b.t); if (stale()) return; B[tf].bars = got; }
   if (!B["1m"].bars.length) return toast("No data for that month");
   if (need15 && !B["15s"].bars.length) toast("No 15s data around that date (15s covers NY mornings). 15s and 30s panes will be empty.");
-  cursorT = t0 - 1; for (const tf of ["1m", "15s"]) { const bs = B[tf].bars; let k = -1; for (let j = 0; j < bs.length && bs[j].t <= cursorT; j++) k = j; B[tf].i = k; }
+  loadReplay.mid = true; cursorT = back ? back.t : t0 - 1; if (back) openPos(back.ctx); for (const tf of ["1m", "15s"]) { const bs = B[tf].bars; let k = -1; for (let j = 0; j < bs.length && bs[j].t <= cursorT; j++) k = j; B[tf].i = k; }
   await loadOthers();
-  await acctStart();
-  try { sess = await db.newSession({ name: sym + " " + fmt(loc(t0)), symbol: sym, start_ts: t0, cursor_ts: t0, tf: prefs.tfs[0], account_start: startBal, risk_pct: prefs.riskp, rules: { dll: prefs.dll, mdd: prefs.mdd, ptg: prefs.ptg, src: loadReplay.fromDate ? "date" : "view" }, ...(acct ? { account_id: acct.id } : {}) }); loadReplay.fromDate = false; }   // KING_REALSESS2 (King, Dec 2): only a session started by picking a date counts as a session for friends
+  await acctStart(); if (stale()) return;
+  if (back) { sess = back.sess; startBal = +sess.account_start; loadReplay.fromDate = false; } else
+  try { const made = await db.newSession({ name: sym + " " + fmt(loc(t0)), symbol: sym, start_ts: t0, cursor_ts: t0, tf: prefs.tfs[0], account_start: startBal, risk_pct: prefs.riskp, rules: { dll: prefs.dll, mdd: prefs.mdd, ptg: prefs.ptg, src: loadReplay.fromDate ? "date" : "view" }, ...(acct ? { account_id: acct.id } : {}) }); if (stale()) return; sess = made; sess._blind = !!blind; loadReplay.fromDate = false; }   // KING_REALSESS2 (King, Dec 2): only a session started by picking a date counts as a session for friends
   catch (e) { return toast("Could not start a session: " + e.message); }
-  hist = []; lock = null; alerts = []; rebuildAll(); drawAlerts();
-  { const ev = (prefs.notif || {}).news === false ? [] : econOn(new Date(loc(t0) * 1000).toISOString().slice(0, 10)); if (ev.length) setTimeout(() => toast("📅 News today: " + ev.map((e) => `${e.name} ${e.hm} ET`).join(", ")), 900); } panes.forEach((p) => p.chart.timeScale().scrollToRealTime()); toast(""); prefs.sym = sym; savePrefs();
+  hist = back ? back.hist : []; if (!back) alerts = []; lock = back ? openLock() : null; openClaim(sess.id, back); loadReplay.mid = false; rebuildAll(); drawAlerts(); if (back) drawOrders();
+  { const ev = (prefs.notif || {}).news === false ? [] : econOn(new Date(loc(t0) * 1000).toISOString().slice(0, 10)); if (ev.length) setTimeout(() => toast("📅 News today: " + ev.map((e) => `${e.name} ${e.hm} ET`).join(", ")), 900); } panes.forEach((p) => p.chart.timeScale().scrollToRealTime()); toast(""); prefs.sym = sym; openSave(true); savePrefs();
   try { if (!builtOnce) buildFx(true); builtOnce = true; } catch (e) {}   // KING_STARTFX + KING_FXONCE (Nov 14): the cursor build only plays when the site loads, never on replay-from-candle, take/fade, setups or date picks
   panes.forEach((p) => { try { autoOn(p); if (loadReplay.center) { const r = p.chart.timeScale().getVisibleLogicalRange(); if (r) p.chart.timeScale().scrollToPosition((r.to - r.from) / 2, false); } } catch (e) {} }); loadReplay.center = false;   // KING_SNAP
 }
+/* KING_RESUME (King, Dec 28: "my balance shows Breakeven with no trades recorded after refreshing the page"): every refresh used to start a new, empty session on
+   the same date. Now the session you're in is remembered (its id, the replay minute, open positions and waiting orders) and picked up again: same balance,
+   RP&L, UP&L, trades and daily-loss lock. Kept per tab, then per browser, then in the account's settings (session + minute only). A new date still starts clean. */
+const openKey = () => "kz-open:" + (user ? user.id : "");
+let openRel = null, openQuiet = false;
+function openSnap() { const ctx = {}; ctx[sym] = { pos, orders }; for (const s of otherSyms()) ctx[s] = { pos: CTX[s].pos, orders: CTX[s].orders };
+  return { id: sess.id, t: cursorT, at: Date.now(), ctx, unsaved: hist.filter((r) => !r.id) }; }
+function openSave(cloud) { try { if (DEMO || !user || !sess || !sess.id || !cursorT || loadReplay.mid /* never the old session with the new date's minute */ || (sess._blind && blind)) return; const o = openSnap(), j = JSON.stringify(o); sessionStorage.setItem(openKey(), j);
+    if (openQuiet && !hist.length && !pos.qty) return; localStorage.setItem(openKey(), j); if (cloud) prefs.open = { id: o.id, t: o.t, at: o.at }; } catch (e) {} }
+function openClear() { try { sessionStorage.removeItem(openKey()); localStorage.removeItem(openKey()); } catch (e) {} prefs.open = null; if (openRel) { openRel(); openRel = null; } }
+function openLockTry(id) { return new Promise((res) => { if (!navigator.locks) return res(() => {}); navigator.locks.request("kz-sess:" + id, { ifAvailable: true }, (l) => { if (!l) { res(null); return; } return new Promise((rel) => res(rel)); }).catch(() => res(() => {})); }); }   // one tab at a time per session, so a second tab can't close the same position twice
+function openClaim(id, back) { if (back && back.live) return; if (openRel) { openRel(); openRel = null; } if (back) { openRel = back.rel; return; } if (DEMO) return; openLockTry(id).then((r) => { if (!r) return; if (sess && sess.id === id && !openRel) openRel = r; else r(); }); }
+async function openFind() { if (DEMO || !user) return null; const L = []; for (const S of [() => sessionStorage, () => localStorage]) try { const o = JSON.parse(S().getItem(openKey()) || "null"); if (o && o.id && o.t) L.push(o); } catch (e) {}
+  let o = L[0]; if (L[1] && (!o || (L[1].id === o.id && L[1].at > o.at))) o = L[1]; const c = prefs.open; if (c && c.id && c.t && (!o || (!sessionStorage.getItem(openKey()) && c.at > o.at + 60000))) o = c; if (!o) return null;   // another device went further: its session, without open positions
+  let rel = await openLockTry(o.id); if (!rel) { await new Promise((r) => setTimeout(r, 500)); rel = await openLockTry(o.id); } if (!rel) { openQuiet = true; return null; }
+  const S = await db.openSession(o.id); if (!S || (S.account_id || null) !== (acct ? acct.id : null)) { rel(); return null; }
+  const H = await db.sessTrades(o.id), same = (a, b) => a.symbol === b.symbol && +a.t_entry === +b.t_entry && +a.t_exit === +b.t_exit && +a.qty === +b.qty && +a.dir === +b.dir && Math.abs(a.pnl - b.pnl) < 0.01;
+  for (const r of o.unsaved || []) if (!H.some((h) => same(h, r))) { H.push(r); db.addTrade(r).then((d) => { Object.assign(r, d); openSave(); }).catch((e) => toast("Trade not saved: " + e.message)); }   // a trade the refresh cut off is saved now, never twice
+  return { sess: S, hist: H.sort((a, b) => a.t_exit - b.t_exit), t: o.t, ctx: o.ctx || {}, rel }; }
+function openPos(ctx) { let top = 0; for (const [s, c] of Object.entries(ctx || {})) { if (!INST[s] || !c || !c.pos) continue; const P = { ...flat(), ...c.pos }, O = c.orders || []; O.forEach((o) => (top = Math.max(top, +o.id || 0)));
+    if (s === sym) { pos = P; orders = O; } else if (P.qty || O.length) CTX[s] = { pos: P, orders: O, ST: { key: null }, SBC: { key: null }, draft: null }; } oid = Math.max(oid, top + 1); }
+function openLock() { if (features.prop_rules === false) return null; let run = +sess.account_start, pk = Math.max(run, acctPeak || 0); for (const t of hist) { run += +t.pnl || 0; pk = Math.max(pk, run); } const d = dayRpl();
+  if (prefs.ptg && d >= prefs.ptg) guard.ptgDay = sessDay(nowT()); if (prefs.mdd && pk - run >= prefs.mdd) return { why: "Account blown", until: Infinity };
+  return prefs.dll && d <= -prefs.dll ? { why: "DLL hit: no more trades this replay day", until: endOfTradingDay(nowT()) } : null; }
+async function openReplay() { let b = null; try { b = await openFind(); } catch (e) { return toast("Couldn't reach your saved session. Refresh to try again; nothing was lost."); } loadReplay.back = b; return loadReplay(); }
+addEventListener("pagehide", () => openSave()); setInterval(() => openSave(), 5000);
 async function ensure15() {   // a pane switched to 15s/30s mid-session: load 15s data without resetting the session
   need15 = true; if (B["15s"].bars.length || !B["1m"].bars.length) return;
   toast("Loading 15s data…"); B["15s"].bars = (await Promise.all([...months].sort().map((m) => loadMonth(inst.data, "15s", m)))).flat().sort((a, b) => a.t - b.t);
@@ -1278,7 +1310,7 @@ function fill(side, qty, price, t, br, toolId) {
     if (br) { if (br.slPx != null) pos.sl = br.slPx; else if (br.slPts) pos.sl = rnd(pos.avg - side * br.slPts); if (br.tpPx != null) pos.tp = br.tpPx; else if (br.tpPts) pos.tp = rnd(pos.avg + side * br.tpPts); }
     pos.trail = (br && br.trail) || prefs.trail || 0; pos.risk = pos.sl != null ? Math.abs(pos.avg - pos.sl) : pos.risk || 0; if (toolId) { pos.tool = toolId; const td = drawings.find((z) => z.id === toolId); if (td && td.tags) pos.tags = td.tags.slice(); }
   } else { const cq = Math.min(Math.abs(pos.qty), qty); record(cq, price, t, "manual"); const rest = qty - cq; if (rest > 0) fill(side, rest, price, t, br, toolId); }
-  drawOrders(); refresh(); repaintAll();
+  drawOrders(); refresh(); repaintAll(); openSave();
 }
 function record(cq, price, t, outcome) { setTimeout(checkAcctPass, 400); setTimeout(() => sessCheck().catch(() => {}), 700); setTimeout(() => { try { const h = hist[hist.length - 1]; if (!h) return; const k = outcome === "loss" ? "hit_sl" : (outcome === "win" || (outcome === "trail" && h.pnl > 0)) ? "hit_tp" : null; if (k) fxEvent(k, h.pnl); } catch (e) {} }, 0);
   const side = Math.sign(pos.qty), pnl = (price - pos.avg) * side * cq * inst.pt - fee(cq), r = pos.risk ? ((price - pos.avg) * side) / pos.risk : null;
@@ -1286,7 +1318,7 @@ function record(cq, price, t, outcome) { setTimeout(checkAcctPass, 400); setTime
   const row = { session_id: sess && sess.id, ...(acct ? { account_id: acct.id } : {}), tags: pos.tags || [], symbol: sym, dir: side, qty: cq, entry: +pos.avg.toFixed(2), stop: pos.sl, target: pos.tp, exit: price, t_entry: pos.t, t_exit: t, outcome, r: r == null ? null : +r.toFixed(2), pnl: +pnl.toFixed(2), fees: fee(cq) };
   hist.push(row); pos.qty -= side * cq; snd(outcome === "win" ? "target" : outcome === "loss" ? "stop" : "closed"); buzz(pnl > 0 ? [20, 40, 20] : 60);
   if (!pos.qty) { const tl = drawings.find((d) => d.id === pos.tool); if (tl) tl.state = "done"; pos = flat(); repaintAll(); }
-  db.addTrade(row).then((d) => { Object.assign(row, d); reviewCard(row); shot(d.id); if (notionAuto) notion("sync", { ids: [d.id] }).catch(() => {}); }).catch((e) => toast("Trade not saved: " + e.message));
+  openSave(); db.addTrade(row).then((d) => { Object.assign(row, d); openSave(); reviewCard(row); shot(d.id); if (notionAuto) notion("sync", { ids: [d.id] }).catch(() => {}); }).catch((e) => toast("Trade not saved: " + e.message));
   guard();
 }
 function engineBar(b) {
@@ -3213,7 +3245,13 @@ function fxUI() { const box = $("s-fx"); if (!box) return; const C = fxCfg();
     <label class="small ghost fxup">Upload<input type="file" accept="audio/*,video/mp4" data-fxu="${k}" hidden></label><button class="small" data-fxp="${k}" ${fxHave[k] ? "" : "disabled"}>▶</button><button class="small ghost" data-fxx="${k}" ${fxHave[k] ? "" : "disabled"}>×</button></div>`; }).join("")
     + `<div class="row2"><label class="ck"><input type="checkbox" id="fx-on" ${C.on !== false ? "checked" : ""}> Effects (confetti on take profit, shake on a stop, glow while it runs)</label><label class="tiny">"Running" fires at<input type="number" id="fx-pct" min="20" max="95" step="5" value="${C.runPct || 60}">% of the way</label></div>`; }
 const KZ_VIEW0 = (() => { try { return sessionStorage.getItem("kz-view"); } catch (e) { return null; } })();   // KING_SAMESCREEN: read before boot can change it
-async function boot() {
+let bootP = null, bootAgain = false;   // KING_RESUME: signing in could start the page twice at once (two sessions on every open)
+function boot() { if (bootP) { bootAgain = true; return bootP; } bootP = boot1().finally(() => { bootP = null; const again = bootAgain && !user; bootAgain = false; if (again) return boot(); }); return bootP; }
+/* KING_SYMREPAIR (King, Dec 28: "it loads ES and MES by default"): before Dec 2 a loaded date could write ES into the left chart, and that got saved. The leftover pair
+   ES + MES goes back to MNQ + MES once, also inside saved templates. Any other pair, and anything picked afterwards, is left alone. */
+function symRepair() { if (prefs.symFix1228) return; prefs.symFix1228 = 1; const fix = (o) => { if (!o || !Array.isArray(o.syms) || o.syms[0] !== "ES" || o.syms[1] !== "MES") return; o.syms[0] = "MNQ"; for (const k of ["sym", "lastSym"]) if (o[k] === "ES") o[k] = "MNQ"; };
+  fix(prefs); (Array.isArray(prefs.templates) ? prefs.templates : []).forEach((t) => fix(t && t.data)); savePrefs(); }
+async function boot1() {
   if (DEMO) { user = { id: "demo", email: "demo" }; const d = document.createElement("div"); d.className = "demo"; d.textContent = "DEMO · made-up prices · nothing is saved"; document.body.appendChild(d); }
   else {
     if (/[?&]freshrun=1\b/.test(location.search) && !sessionStorage.getItem("kz-freshrun")) { sessionStorage.setItem("kz-freshrun", "1"); try { await sb.auth.signOut({ scope: "local" }); } catch (e) {} }   // KING_FRESHRUN: start the test run signed out
@@ -3225,7 +3263,7 @@ async function boot() {
     const { data: fs } = await sb.from("features").select("key,enabled"); (fs || []).forEach((f) => (features[f.key] = f.enabled)); await loadPrefs();
   }
   try { if (!prefs.def1128 && !DEMO) { prefs.def1128 = 1; prefs.autoBr = false; savePrefs(); } } catch (e) {}   // KING_NOAUTOBR (King, Nov 28): Scalp entries no longer come with a stop/target on their own (turn it back on: right-click the pad)
-  try { defaults1122(); if ($("speed")) $("speed").value = prefs.spd || "60"; if ((prefs.syms || [])[0]) $("sym").value = prefs.syms[0]; [["o-slon", prefs.ordSl], ["o-tpon", prefs.ordTp]].forEach(([i, v]) => { const c = $(i); if (c) { c.checked = !!v; c.onchange && c.onchange(); } }); } catch (e) {}
+  try { defaults1122(); symRepair(); if ($("speed")) $("speed").value = prefs.spd || "60"; if ((prefs.syms || [])[0]) $("sym").value = prefs.syms[0]; [["o-slon", prefs.ordSl], ["o-tpon", prefs.ordTp]].forEach(([i, v]) => { const c = $(i); if (c) { c.checked = !!v; c.onchange && c.onchange(); } }); } catch (e) {}
   $("auth").classList.add("hidden"); $("app").classList.remove("hidden");
   try { sameScreen(); } catch (e) {}
   setTimeout(() => document.documentElement.classList.remove("kprebuild"), prefs.chartfx === false ? 0 : 7000);
@@ -3235,7 +3273,7 @@ async function boot() {
   $("avatar").textContent = (user.email || "?")[0]; $("avatar").title = user.email;
   document.body.classList.toggle("glass", prefs.glass !== false && !document.body.classList.contains("ui2")); applyTheme(prefs.theme); await loadAccts().catch(() => {}); await loadMe().catch(() => {}); try { themeAutoPick(); } catch (e) {} loadReese().catch(() => {}); try { initLive(); } catch (e) {} initChat().catch(() => {}); fillSettings(); lotsUI(); layMenu(); sideUI(); dockUI(); toolsUI(); buildPanes(); tfUI(); tgRestore(); favUI(); try { if (prefs.media) prefs.media.pop = false; railUI(); gridApply(); magUI(); plUI(); speedUI(); speedBestUI(); } catch (e) {} requestAnimationFrame(padUI); requestAnimationFrame(watchScales); mediaUI(); chkUI();
   if (!$("start").value) $("start").value = prefs.lastStart || new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10) + "T09:20";
-  if (!DEMO) { if (prefs.lastSym) $("sym").value = prefs.lastSym; loadReplay().then(() => { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300)); idle(() => { ensureAhead().catch(() => {}); db.allTrades().then((t) => { jT = jT.length ? jT : t; }).catch(() => {}); }); }).catch(() => {}); }   // KING_PRELOAD: chart + next month + journal load behind the intro animation   // data loads itself on open (last session you replayed)
+  if (!DEMO) { if (prefs.lastSym) $("sym").value = prefs.lastSym; openReplay().then(() => { const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300)); idle(() => { ensureAhead().catch(() => {}); db.allTrades().then((t) => { jT = jT.length ? jT : t; }).catch(() => {}); }); }).catch(() => {}); }   // KING_PRELOAD: chart + next month + journal load behind the intro animation   // data loads itself on open (last session you replayed)
   if (!DEMO) notionUI().catch(() => {});
   const h = decodeURIComponent(location.hash || ""); if (h.startsWith("#notion=")) { history.replaceState(null, "", location.pathname); view("settings"); nmsg("Notion: " + h.slice(8)); }
   if (DEMO) { $("start").value = "2026-10-14T09:45"; await loadReplay(); for (let i = 0; i < 25; i++) await stepFwd(); }
@@ -3452,7 +3490,7 @@ $("blindbtn").onclick = () => { if (duel && !duel.fin) return toast("The day is 
    indicators, theme, glass, sounds, panels, trading rules, hotkeys...). Make as many as you want, switch, update, rename, delete.
    Progress and personal history (XP, streaks, lessons, journal, strategies, last session) are never part of a template. */
 const TPL_SKIP = new Set(["templates", "tplOn", "credits", "quizDay", "quiz", "mxStreakDay", "mxStreak", "mxDone", "lockUntil", "xp", "toured", "welcomed", "lessons",
-  "lastSym", "lastStart", "stAcct", "seenSess", "psLater", "acct", "alertPause", "aplus", "strats", "lfPlan", "saved"]);
+  "lastSym", "lastStart", "open", "stAcct", "seenSess", "psLater", "acct", "alertPause", "aplus", "strats", "lfPlan", "saved"]);
 function tplSnap() { const o = {}; for (const [k, v] of Object.entries(prefs)) if (!TPL_SKIP.has(k)) o[k] = v; return JSON.parse(JSON.stringify(o)); }
 function tplList() { if (!Array.isArray(prefs.templates)) prefs.templates = []; return prefs.templates; }
 function tplMenu() { const L = tplList(), on = prefs.tplOn;
@@ -3499,7 +3537,7 @@ $("sym").onchange = () => {   // switch instrument right away, at the same repla
   if (!B["1m"].bars.length) return; const v = $("sym").value;
   if (panes.length > 1 && !(prefs.sync && prefs.sync.sym)) return setPaneSym(active, v);   // multi-chart: just this chart changes, positions on the others keep running
   if (pos.qty || orders.length || busyElsewhere()) { $("sym").value = sym; return toast("Close positions and cancel orders before switching instrument"); }
-  $("start").value = fmt(loc(cursorT + 61)).replace(" ", "T"); loadReplay.pick = true; loadReplay();
+  $("start").value = fmt(loc(cursorT + 61)).replace(" ", "T"); loadReplay.pick = true; if (sess) loadReplay.back = { live: true, sess, hist, t: cursorT, ctx: {} }; loadReplay();   // KING_RESUME: changing the symbol used to reset your balance and trades
 };
 $("skipny").onclick = () => skipTo("09:30", "NY open");
 if ($("skipnext")) $("skipnext").onclick = (e) => { const r = e.target.getBoundingClientRect(), m = lhm(loc(nowT() || 0));   // KING_SKIPMENU (King, Nov 14): next session / next day / next week
@@ -4160,7 +4198,7 @@ function dpWeeks(y, m) { const a = Date.UTC(y, m, 1), z = Date.UTC(y, m + 1, 0),
 function langCompare() { const u = (l) => location.pathname + "?demo=1&lang=" + l; wideDlg(`<h3>English and Swedish, side by side</h3><p class="small muted">Two live copies of the demo. Click around in either one.</p><div class="lcmp"><figure><figcaption>English</figcaption><iframe src="${u("en")}" title="KAIROS in English" loading="lazy"></iframe></figure><figure><figcaption>Svenska</figcaption><iframe src="${u("sv")}" title="KAIROS på svenska" loading="lazy"></iframe></figure></div>`, [{ t: "Close" }]); $("dlgbox").classList.add("lcmpbox"); }
 window.langCompare = langCompare;
 function cancelSession() { if (pos.qty || orders.length || (typeof busyElsewhere === "function" && busyElsewhere())) return toast("Close positions and cancel orders first");
-  try { pause(); } catch (e) {} dpClose(); sess = null; room = null; for (const tf of ["1m", "15s"]) { B[tf].bars = []; B[tf].i = -1; } for (const k of Object.keys(X)) delete X[k]; months = new Set(); cursorT = 0; hist = [];
+  try { pause(); } catch (e) {} dpClose(); openClear(); loadReplay.mid = false; sess = null; room = null; for (const tf of ["1m", "15s"]) { B[tf].bars = []; B[tf].i = -1; } for (const k of Object.keys(X)) delete X[k]; months = new Set(); cursorT = 0; hist = [];
   prefs.pl = null; prefs.lastStart = null; savePrefs(); $("start").value = ""; try { rebuildAll(); } catch (e) {} try { livePill(); } catch (e) {} dpLabel(); toast("Session cancelled"); kShowLatest(); }
 window.cancelSession = cancelSession;
 /* KING_CHARTGUARD (King, Nov 28: "changed my theme, came back, no candles"): coming back to Trade, any chart whose series lost its candles
@@ -4655,7 +4693,7 @@ async function heatCard(tr) { let el = $("st-heat"); if (!el) { el = document.cr
 { const _rs = renderStats; renderStats = async function () { await _rs(); try { let tr = (await db.allTrades()).slice(); const A = $("st-acct").value, S = $("st-sym").value; if (A === "none") tr = tr.filter((t) => !t.account_id); else if (A) tr = tr.filter((t) => t.account_id === A); if (S) tr = tr.filter((t) => t.symbol === S); await heatCard(tr); } catch (e) {} }; }
 
 /* KING_RESUME (night research #5, TradingView session restore): reopening KAIROS lands on the exact candle you left, same symbol + layout */
-function saveResume() { try { if (DEMO || blind || !nowT() || !B["1m"].bars.length) return; const s = fmt(loc(nowT())).replace(" ", "T"); if (prefs.lastStart === s) return; prefs.lastStart = s; prefs.lastSym = $("sym").value; savePrefs(); } catch (e) {} }
+function saveResume() { try { if (DEMO || blind || !nowT() || !B["1m"].bars.length) return; const s = fmt(loc(nowT())).replace(" ", "T"); if (prefs.lastStart === s) return; prefs.lastStart = s; prefs.lastSym = $("sym").value; openSave(true); savePrefs(); } catch (e) {} }
 { const _p = pause; pause = function () { _p(); saveResume(); }; }
 addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveResume(); }); addEventListener("pagehide", saveResume); setInterval(saveResume, 60000);
 
@@ -4672,7 +4710,7 @@ function ghostMarks(p, last, first) { if (prefs.ghosts === false || !ghostT.leng
 { const _cm = csMarks; csMarks = function (p) { const n0 = ghostMarks.n; _cm(p); try { const last = p.candles.length ? p.candles[p.candles.length - 1].time : -1, first = p.candles.length ? p.candles[0].time : Infinity, g = ghostMarks(p, last, first);
     if (!g.length && !p._ghostN) return; const key = "g" + g.length + "|" + p._mkk + "|" + p.sec; if (p._gk === key) return; p._gk = key; p._ghostN = g.length;
     const base = (p.series.markers ? p.series.markers() : []).filter((m) => !String(m.text || "").startsWith("Ghost ")); p.series.setMarkers([...base, ...g].sort((a, b) => a.time - b.time)); } catch (e) {} }; }
-{ const _lr = loadReplay; loadReplay = async function (...a) { const r = await _lr.apply(this, a); ghostLoad(true).catch(() => {}); return r; }; }
+{ const _lr = loadReplay, _f = { n: _lr.n, mid: _lr.mid, back: _lr.back, pick: _lr.pick, fromDate: _lr.fromDate }; loadReplay = async function (...a) { const r = await _lr.apply(this, a); ghostLoad(true).catch(() => {}); return r; }; Object.assign(loadReplay, _f); }
 setTimeout(() => ghostLoad(true).catch(() => {}), 3000);
 
 /* KING_SHOT2REPLAY (King, Nov 14, idea K): paste a chart screenshot (Discord, TradingView, X) and KAIROS reads the symbol, date and time from it
