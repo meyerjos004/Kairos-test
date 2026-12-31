@@ -265,3 +265,21 @@ html body header.top .kv b:is(*,#kzR){display:inline-flex;align-items:flex-start
 html body header.top .kv b :is(.rd,.rx){vertical-align:top;line-height:1.2em;height:1.2em}
 
 html body .pane>.chart{z-index:1}
+
+/* KING_ENDBTN + KING_ACCTFIRST (King, Dec 29) */
+#cd-end{display:none}
+html body #choosedates.insess{background:#d23f4c!important;border-color:transparent!important;color:#fff!important}
+html body #choosedates.insess:hover{background:#bb2f3c!important}
+html body #choosedates.insess :is(span,svg){color:#fff!important}
+#choosedates.insess #cd-end{display:inline;font-weight:700;padding-left:8px;margin-left:2px;border-left:1px solid rgba(255,255,255,.4)}
+.dp-acs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:10px}
+.dp-ac{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:var(--chip,rgba(255,255,255,.04));text-align:left;height:auto;white-space:normal}
+.dp-ac b{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.dp-ac i{font-style:normal}
+.dp-acn{font-weight:600}
+.dp-ac:hover:not(:disabled),.dp-ac.on{border-color:var(--acc)}
+.dp-ac:disabled{opacity:.45}
+.dp-ac.new{border-style:dashed;justify-content:center}
+.endkv{margin:14px 0}
+/* the picker is a full-screen layer: always centered, never parked in a corner by the popup-placing code */
+html body #dpick{inset:0!important;left:0!important;top:0!important;right:0!important;bottom:0!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important}

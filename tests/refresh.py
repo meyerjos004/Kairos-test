@@ -26,7 +26,7 @@ class DB:
         if o["op"] == "insert":
             rows = o["row"] if isinstance(o["row"], list) else [o["row"]]
             if s.drop and o["table"] == "trades": return json.dumps({"data": None, "error": {"message": "offline"}})
-            hit = [{"id": str(uuid.uuid4()), "user_id": UID, **r} for r in rows]; T.extend(hit)
+            s.k = getattr(s, "k", 0) + 1; hit = [{"id": str(uuid.uuid4()), "user_id": UID, "created_at": "2026-12-29T%02d:%02d:00Z" % (s.k // 60, s.k % 60), **r} for r in rows]; T.extend(hit)
         elif o["op"] == "update": [r.update(o["row"]) for r in hit]
         elif o["op"] == "upsert":
             r0 = o["row"]
@@ -96,7 +96,9 @@ async def main():
         await pg.evaluate("(async()=>{setLayout('1');})()"); await pg.wait_for_timeout(600); await trade(1); a = await pg.evaluate(ST)
         await pg.evaluate("(()=>{const s=document.getElementById('sym');s.value='MES';s.onchange();})()"); await pg.wait_for_timeout(2500); z = await pg.evaluate(ST); check("changing the symbol keeps balance and trades", z["sym"] == "MES" and z["bal"] == a["bal"] and z["n"] == a["n"] and z["sess"] == a["sess"] and z["t"] == a["t"], (a, z))
         # 8. cancel session, then refresh = clean
-        await pg.evaluate("cancelSession()"); await pg.wait_for_timeout(300); await ready(pg); z = await pg.evaluate(ST); check("a cancelled session does not come back", z["n"] == 0 and z["sess"] != a["sess"], z); await c.close()
+        await pg.evaluate("cancelSession()"); await pg.wait_for_timeout(300); await pg.reload(wait_until="domcontentloaded"); await pg.wait_for_function("panes.length && panes[0].candles.length>50", timeout=40000); await pg.wait_for_timeout(1200)
+        check("an ended session stays ended after a refresh", await pg.evaluate("!sess && !document.getElementById('choosedates').classList.contains('insess') && document.getElementById('cd-lbl').textContent=='Choose dates'"))
+        await c.close()
         # 9. daily loss lock survives a refresh
         db = DB(prefs(dll=1)); c = await ctx(db); pg = await c.new_page(); pg.on("pageerror", lambda e: errs.append(str(e))); await ready(pg, URL)
         await pg.evaluate("(async()=>{fill(1,1,last()+50,nowT(),null);await stepFwd();})()"); await pg.wait_for_timeout(500); a = await pg.evaluate(ST); await ready(pg); z = await pg.evaluate(ST); check("a daily loss lock is still on after a refresh", bool(a["lock"]) and bool(z["lock"]), (a, z)); await c.close()

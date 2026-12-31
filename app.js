@@ -299,7 +299,7 @@ function lastBar() { const a = B["1m"].bars[B["1m"].i], b = need15 ? B["15s"].ba
 const last = () => (lastBar() ? lastBar().c : null);
 const nowT = () => cursorT;
 async function loadReplay() { const my = (loadReplay.n = (loadReplay.n || 0) + 1), stale = () => my !== loadReplay.n;   // KING_RESUME: two loads at once (a double click) used to make two sessions; only the newest one goes on
-  let back = loadReplay.back || null; loadReplay.back = null; if (back && back.sess !== sess && back.live) back = null; if (!back) openSave();
+  const sel = loadReplay.sel || null; loadReplay.sel = null; let back = loadReplay.back || null; loadReplay.back = null; if (back && back.sess !== sess && back.live) back = null; if (!back) openSave();
   try { execs.length = 0; } catch (e) {} if (duel && duel.fin) { duel = null; try { livePill(); } catch (e) {} }   // KING_DUEL: a finished 1v1 clears when you load anything else
   pause(); if (pos.qty || orders.length || busyElsewhere()) return toast("Close positions and cancel orders first (on every chart)");
   for (const k of Object.keys(CTX)) delete CTX[k];
@@ -308,7 +308,7 @@ async function loadReplay() { const my = (loadReplay.n = (loadReplay.n || 0) + 1
   prefs.syms = prefs.syms || []; if (!prefs.syms[0]) prefs.syms[0] = "MNQ"; if (!prefs.syms[1]) prefs.syms[1] = "MES";
   if (!(prefs.sync && prefs.sync.sym)) { if (loadReplay.pick) prefs.syms[active] = $("sym").value; panes.forEach((p) => { if (!prefs.syms[p.i]) prefs.syms[p.i] = p.i % 2 ? "MES" : "MNQ"; }); $("sym").value = prefs.syms[active] || "MNQ"; }
   loadReplay.pick = false; sym = $("sym").value; inst = INST[sym]; need15 = lock15 || panes.some((p) => paneSec(p.i) < 60);
-  if (back) $("start").value = fmt(loc(back.t)).replace(" ", "T");
+  if (back && !back.day) $("start").value = fmt(loc(back.t)).replace(" ", "T");
   const s = $("start").value; if (!s) return toast("Pick a start date and time"); if (!DEMO && !blind) { prefs.lastStart = s; prefs.lastSym = $("sym").value; savePrefs(); } const t0 = nyToUtc(s), ym = ymOf(t0);
   olderEnd = false; toast("Loading " + sym + "…"); months = new Set([-6, -5, -4, -3, -2, -1, 0, 1].map((k) => addM(ym, k)));   // KING_6MO: 6 months of history behind the start
   for (const tf of ["1m", "15s"]) { B[tf].bars = []; B[tf].i = -1; if (tf === "15s" && !need15) continue; const got = (await Promise.all(tfMonths(tf).map((m) => loadMonth(inst.data, tf, m)))).flat().sort((a, b) => a.t - b.t); if (stale()) return; B[tf].bars = got; }
@@ -318,9 +318,9 @@ async function loadReplay() { const my = (loadReplay.n = (loadReplay.n || 0) + 1
   await loadOthers();
   await acctStart(); if (stale()) return;
   if (back) { sess = back.sess; startBal = +sess.account_start; loadReplay.fromDate = false; } else
-  try { const made = await db.newSession({ name: sym + " " + fmt(loc(t0)), symbol: sym, start_ts: t0, cursor_ts: t0, tf: prefs.tfs[0], account_start: startBal, risk_pct: prefs.riskp, rules: { dll: prefs.dll, mdd: prefs.mdd, ptg: prefs.ptg, src: loadReplay.fromDate ? "date" : "view" }, ...(acct ? { account_id: acct.id } : {}) }); if (stale()) return; sess = made; sess._blind = !!blind; loadReplay.fromDate = false; }   // KING_REALSESS2 (King, Dec 2): only a session started by picking a date counts as a session for friends
+  try { const made = await db.newSession({ name: sel ? sel.name : sym + " " + fmt(loc(t0)), symbol: sym, start_ts: t0, cursor_ts: t0, tf: prefs.tfs[0], account_start: startBal, risk_pct: prefs.riskp, rules: { dll: prefs.dll, mdd: prefs.mdd, ptg: prefs.ptg, src: loadReplay.fromDate ? "date" : "view", days: sel ? sel.days : [sessDay(t0)], ...(sel ? { title: sel.name } : {}) }, ...(acct ? { account_id: acct.id } : {}) }); if (stale()) return; sess = made; sess._blind = !!blind; loadReplay.fromDate = false; prefs.ended = false; if (sel && prefs.pl) prefs.pl.sid = sess.id; else if (!openQuiet && prefs.pl) { prefs.pl = null; plUI(); } }   // KING_REALSESS2 (King, Dec 2): only a session started by picking a date counts as a session for friends
   catch (e) { return toast("Could not start a session: " + e.message); }
-  hist = back ? back.hist : []; if (!back) alerts = []; lock = back ? openLock() : null; openClaim(sess.id, back); loadReplay.mid = false; rebuildAll(); drawAlerts(); if (back) drawOrders();
+  hist = back ? back.hist : []; if (!back || back.day) alerts = []; lock = back ? openLock() : null; openClaim(sess.id, back); loadReplay.mid = false; rebuildAll(); drawAlerts(); if (back) drawOrders(); dpLabel();
   { const ev = (prefs.notif || {}).news === false ? [] : econOn(new Date(loc(t0) * 1000).toISOString().slice(0, 10)); if (ev.length) setTimeout(() => toast("📅 News today: " + ev.map((e) => `${e.name} ${e.hm} ET`).join(", ")), 900); } panes.forEach((p) => p.chart.timeScale().scrollToRealTime()); toast(""); prefs.sym = sym; openSave(true); savePrefs();
   try { if (!builtOnce) buildFx(true); builtOnce = true; } catch (e) {}   // KING_STARTFX + KING_FXONCE (Nov 14): the cursor build only plays when the site loads, never on replay-from-candle, take/fade, setups or date picks
   panes.forEach((p) => { try { autoOn(p); if (loadReplay.center) { const r = p.chart.timeScale().getVisibleLogicalRange(); if (r) p.chart.timeScale().scrollToPosition((r.to - r.from) / 2, false); } } catch (e) {} }); loadReplay.center = false;   // KING_SNAP
@@ -346,10 +346,11 @@ async function openFind() { if (DEMO || !user) return null; const L = []; for (c
   return { sess: S, hist: H.sort((a, b) => a.t_exit - b.t_exit), t: o.t, ctx: o.ctx || {}, rel }; }
 function openPos(ctx) { let top = 0; for (const [s, c] of Object.entries(ctx || {})) { if (!INST[s] || !c || !c.pos) continue; const P = { ...flat(), ...c.pos }, O = c.orders || []; O.forEach((o) => (top = Math.max(top, +o.id || 0)));
     if (s === sym) { pos = P; orders = O; } else if (P.qty || O.length) CTX[s] = { pos: P, orders: O, ST: { key: null }, SBC: { key: null }, draft: null }; } oid = Math.max(oid, top + 1); }
-function openLock() { if (features.prop_rules === false) return null; let run = +sess.account_start, pk = Math.max(run, acctPeak || 0); for (const t of hist) { run += +t.pnl || 0; pk = Math.max(pk, run); } const d = dayRpl();
+function openLock() { if (features.prop_rules === false) return null; const [run, pk0] = runPeak(), pk = Math.max(pk0, acctPeak || 0), d = dayRpl();
   if (prefs.ptg && d >= prefs.ptg) guard.ptgDay = sessDay(nowT()); if (prefs.mdd && pk - run >= prefs.mdd) return { why: "Account blown", until: Infinity };
   return prefs.dll && d <= -prefs.dll ? { why: "DLL hit: no more trades this replay day", until: endOfTradingDay(nowT()) } : null; }
-async function openReplay() { let b = null; try { b = await openFind(); } catch (e) { return toast("Couldn't reach your saved session. Refresh to try again; nothing was lost."); } loadReplay.back = b; return loadReplay(); }
+async function openReplay() { let b = null; try { b = await openFind(); } catch (e) { return toast("Couldn't reach your saved session. Refresh to try again; nothing was lost."); } if (!b && prefs.ended && !openQuiet) { $("start").value = ""; await acctStart(); await kShowLatest(); return dpLabel(); }   // KING_ONESESSION: an ended session stays ended after a refresh
+  loadReplay.back = b; return loadReplay(); }
 addEventListener("pagehide", () => openSave()); setInterval(() => openSave(), 5000);
 async function ensure15() {   // a pane switched to 15s/30s mid-session: load 15s data without resetting the session
   need15 = true; if (B["15s"].bars.length || !B["1m"].bars.length) return;
@@ -1244,7 +1245,10 @@ let hist = [], lock = null;     // lock = {why, until (replay epoch, or Infinity
 const flat = () => ({ qty: 0, avg: 0, sl: null, tp: null, t: 0, risk: 0, trail: 0, hi: 0, tool: null, tags: [] });
 let pos = flat(), orders = [], oid = 1, draft = null;
 const fee = (q) => Math.abs(q) * (inst.micro ? prefs.mfee : prefs.fee);
-const balance = () => (sess ? +sess.account_start : prefs.bal) + hist.reduce((s, t) => s + (+t.pnl || 0), 0);
+const startOf = () => (sess ? +sess.account_start : acct ? startBal : prefs.bal);   // no session: the chosen account's own balance
+// KING_ONESESSION: a session now covers several days. End-of-day accounts trail from each day's opening balance (as before); the rest trail through the whole session.
+function runPeak() { let run = startOf(), pk = run; const eod = acct && (acct.rules || {}).eod, d = eod && nowT() ? sessDay(nowT()) : ""; for (const t of hist) { run += +t.pnl || 0; pk = eod && sessDay(t.t_exit) < d ? run : Math.max(pk, run); } return [run, pk]; }
+const balance = () => startOf() + hist.reduce((s, t) => s + (+t.pnl || 0), 0);
 // KING_PNLCAP (King, Dec 1: "showed -$503 before I got stopped out, my stop was -$436"): between price updates the mark could sit past the stop
 // (or target) before the fill ran. Open P&L never shows past your own stop or target, since that's where the trade closes.
 const pnlMark = () => { let m = last(); if (m == null || !pos.qty) return m; const L = pos.qty > 0; if (pos.sl != null) m = L ? Math.max(m, pos.sl) : Math.min(m, pos.sl); if (pos.tp != null) m = L ? Math.min(m, pos.tp) : Math.max(m, pos.tp); return m; };
@@ -1253,7 +1257,7 @@ const dayRpl = () => { const d = sessDay(nowT()); return hist.filter((t) => sess
 function lockedNow() { if (!lock) return false; if (nowT() >= lock.until) { lock = null; return false; } return true; }
 function guard() {
   if (features.prop_rules === false || lockedNow() || !nowT()) return; if (guard.busy) return; const dp = dayRpl() + openPnlAll();
-  let peak = sess ? +sess.account_start : prefs.bal, run = peak; for (const t of hist) { run += +t.pnl || 0; peak = Math.max(peak, run); }
+  const peak = runPeak()[1];
   const hit = (why) => { const blk = prefs.act === "block" || why.startsWith("Max"); lock = { why, until: blk ? (why.startsWith("Max") ? Infinity : endOfTradingDay(nowT())) : nowT() + 1 }; guard.busy = true; try { if (pos.qty) closeAll(why); orders = []; for (const s of otherSyms()) withSym(s, () => { if (pos.qty) closeAll(why); orders = []; }); } finally { guard.busy = false; } drawOrders(); if (!blk) lock = null; toast("🔒 " + why); refresh(); };
   /* KING_GUARD2 (King, Nov 14): DLL = flat + no more trades that replay day, red "DLL hit". Max DD = flat + account blown for the session, red "Account blown".
      Daily profit target = ask "continue this trade or exit?" (no auto-close) + "MAX WINNNNN" */
@@ -1521,7 +1525,7 @@ $("dom").addEventListener("pointerup", (e) => {
 function refresh() { try { duelTick(); } catch (e) {}
   const bal = balance(), op = openPnlAll(), rp = dayRpl(), cls = (v) => (v >= 0 ? "pos-up" : "pos-dn");
   flashNum("bal", Math.round(bal)); flashNum("rpl", Math.round(rp)); roll($("bal"), money(bal)); roll($("rpl"), money(rp)); $("rpl").className = cls(rp); roll($("upl"), money(op)); $("upl").className = cls(op);
-  let run = sess ? +sess.account_start : prefs.bal, peak = Math.max(run, acctPeak || 0); for (const t of hist) { run += +t.pnl || 0; peak = Math.max(peak, run); }
+  let [run, peak] = runPeak(); peak = Math.max(peak, acctPeak || 0);
   roll($("ddl"), prefs.mdd ? money(prefs.mdd - (peak - (bal + op))) : "off");
   const L = lockedNow(); $("status").textContent = L ? (lock.until === Infinity ? "Locked" : "Locked · " + Math.max(0, Math.ceil((lock.until - nowT()) / 60)) + "m") : "Active"; $("status").classList.toggle("locked", L); $("status").title = L ? lock.why : "";
   const lp = last(); $("acctname").textContent = acct ? acct.name : `Replay · ${money(sess ? +sess.account_start : prefs.bal).replace(/\.00$/, "")}`;
@@ -1962,12 +1966,13 @@ async function acctStart() {   // balance and high-water mark for the selected a
 }
 function acctMenu() { const r = $("acctpill").getBoundingClientRect();
   menu([{ h: "Account" }, { t: (acct ? "\u2003 " : "✓ ") + "Replay (no account)", f: () => pickAcct(null) }, ...accts.map((a) => ({ t: (acct && acct.id === a.id ? "✓ " : "\u2003 ") + a.name, k: money(+a.start_bal).replace(/\.00$/, ""), f: () => pickAcct(a.id) })), "-", { t: "Manage accounts…", f: () => view("accounts") }], r.left, r.bottom + 6); }
-function pickAcct(id) { if (pos.qty || orders.length) return toast("Close positions and cancel orders first"); prefs.acct = id; acct = accts.find((a) => a.id === id) || null; applyAcctRules(); savePrefs(); refresh(); toast(acct ? "Trading on " + acct.name + ". Load a replay to start a session on it." : "Trading without an account"); }
+function pickAcct(id) { if (pos.qty || orders.length) return toast("Close positions and cancel orders first"); prefs.acct = id; acct = accts.find((a) => a.id === id) || null; applyAcctRules(); savePrefs(); refresh(); if (!sess) acctStart().then(refresh); toast(acct ? "Trading on " + acct.name + ". Load a replay to start a session on it." : "Trading without an account"); }
 function acctState(a, all) {   // balance, max-loss line (intraday or end-of-day trailing, with Lucid-style lock), consistency, status
-  const R = a.rules || {}, tr = all.filter((t) => t.account_id === a.id).sort((x, y) => x.t_exit - y.t_exit), start = +a.start_bal; let run = start, pk = start, floor = R.mdd ? start - R.mdd : -Infinity, blown = false; const byDay = {};
-  for (const t of tr) { run += +t.pnl || 0; const d = sessDay(t.t_exit); byDay[d] = (byDay[d] || 0) + (+t.pnl || 0);
+  const R = a.rules || {}, at = (t) => Date.parse(t.created_at) || Infinity, tr = all.filter((t) => t.account_id === a.id).sort((x, y) => (at(x) === at(y) ? 0 : at(x) - at(y)) || x.t_exit - y.t_exit), start = +a.start_bal;   // KING_ONESESSION: one account runs through many sessions, so its trades count in the order you took them, not by replay date
+  let run = start, pk = start, floor = R.mdd ? start - R.mdd : -Infinity, blown = false; const byDay = {};
+  for (const t of tr) { run += +t.pnl || 0; const d = (t.session_id || "") + sessDay(t.t_exit); byDay[d] = (byDay[d] || 0) + (+t.pnl || 0);
     if (!R.eod) { pk = Math.max(pk, run); if (R.mdd) floor = Math.max(floor, pk - R.mdd); } if (run <= floor) blown = true; }
-  if (R.eod && R.mdd) { let bal = start; for (const d of Object.keys(byDay).sort()) { bal += byDay[d]; pk = Math.max(pk, bal); floor = Math.max(floor, pk - R.mdd); if (R.lock && R.ptg && pk >= start + R.ptg) floor = Math.max(floor, start - 100); } }
+  if (R.eod && R.mdd) { let bal = start; for (const d of Object.keys(byDay)) { bal += byDay[d]; pk = Math.max(pk, bal); floor = Math.max(floor, pk - R.mdd); if (R.lock && R.ptg && pk >= start + R.ptg) floor = Math.max(floor, start - 100); } }
   if (R.lock && R.ptg && pk >= start + R.ptg) floor = Math.min(floor, start - 100) === floor ? floor : Math.max(floor, start - 100);
   const pnl = run - start, best = Math.max(0, ...Object.values(byDay)), consOk = !R.cons || pnl <= 0 || (100 * best) / pnl <= R.cons;
   const passed = R.ptg && pnl >= R.ptg && consOk, ddLeft = R.mdd ? run - floor : null; if (ddLeft != null && ddLeft <= 0) blown = true;
@@ -3914,7 +3919,7 @@ function plDays(kind, n = 10) { const a = Date.UTC(2021, 1, 1), z = Date.UTC(202
     if (kind === "news" && !econOn(s).length) continue; if (kind === "mon" && wd !== 1) continue; if (kind === "fri" && wd !== 5) continue; out.add(s); }
   return [...out].sort(); }
 function plUI() { const P = prefs.pl, el = $("plpill"); if (!el) return; if (!P || !P.days || !P.days.length) { el.classList.add("hidden"); return; }
-  el.classList.remove("hidden"); el.title = P.name + " playlist"; el.innerHTML = `${P.i + 1}/${P.days.length}<button class="pb" id="pl-next" title="Next session" ${P.i + 1 >= P.days.length ? "disabled" : ""}>▶</button><button class="pb" id="pl-x" title="End playlist">×</button>`;
+  el.classList.remove("hidden"); el.title = P.name + " playlist"; el.innerHTML = `${P.i + 1}/${P.days.length}<button class="pb" id="pl-next" title="Next day" ${P.i + 1 >= P.days.length ? "disabled" : ""}>▶</button><button class="pb" id="pl-x" title="End playlist">×</button>`;
   $("pl-next").onclick = () => plGo(P.i + 1); $("pl-x").onclick = () => { prefs.pl = null; savePrefs(); plUI(); }; }
 // KING_PLDAY (King, Dec 1: "it shows 1/5 when I'm on Tuesday"): the playlist count follows the day you're actually replaying
 // (a session that starts at 6 PM belongs to the next trading day), in the pill and in the date button.
@@ -3922,6 +3927,9 @@ function plSyncDay() { const P = prefs.pl, t = nowT(); if (!P || !P.days || !t) 
     if (k >= 0 && k !== P.i) { P.i = k; savePrefs(); plUI(); dpLabel(); } } catch (e) {} }
 setInterval(plSyncDay, 1500);
 async function plGo(i) { const P = prefs.pl; if (!P || i >= P.days.length) return; if (pos.qty || orders.length) return toast("Close positions and cancel orders first"); const was = P.days[P.i]; P.i = i; savePrefs(); plUI();
+  // KING_ONESESSION (King, Dec 29: "a session should literally be the selected dates"): the next day goes on in the SAME session, so balance and trades carry over
+  if (sess && P.sid === sess.id && (sess.account_id || null) === (acct ? acct.id : null)) loadReplay.back = { live: true, day: true, sess, hist, t: nyToUtc(P.days[i] + "T08:30") - 1, ctx: {} };
+  else loadReplay.sel = { days: P.days, name: P.name || rangeTitle(P.days) };
   $("start").value = P.days[i] + "T08:30"; loadReplay.fromDate = true; await loadReplay();
   // KING_HOLIDAYSKIP (King, Dec 1: a random week "started me on Monday at 6pm"): Jun 19, 2023 was Juneteenth, so the day had no New York session
   // and the replay jumped to that evening. A day with no session that morning is skipped to the next day's open instead.
@@ -4131,14 +4139,28 @@ function dpLast() { const d = new Date(); d.setUTCDate(d.getUTCDate() - 1); retu
 function dpIso(t) { return new Date(t).toISOString().slice(0, 10); }
 function dpTrading(t) { const d = new Date(t), wd = d.getUTCDay(), m = d.getUTCMonth(), dd = d.getUTCDate(); return wd >= 1 && wd <= 5 && !(m === 11 && dd === 25) && !(m === 0 && dd === 1) && t >= DP.from && t <= dpLast(); }
 function dpDays(a, z) { const out = []; for (let t = a; t <= z; t += 864e5) if (dpTrading(t)) out.push(dpIso(t)); return out; }
-function dpOpen() { let el = $("dpick"); if (!el) { el = document.createElement("div"); el.id = "dpick"; el.className = "dpwrap hidden"; document.body.appendChild(el); el.onclick = (e) => { if (e.target === el) dpClose(); }; } el.classList.remove("hidden"); dpYears(); }
-function dpClose() { const el = $("dpick"); if (el) el.classList.add("hidden"); DP.onPick = null; }
-function dpShell(crumbs, body) { const ttl = (() => { const c = crumbs.map((x) => x[0]); const y = c.find((x) => /^\d{4}$/.test(x)), m = c.find((x) => DPM.includes(x)); return m ? `${m} ${y || ""}` : y ? (c.includes("Date range") ? `${y} · date range` : y) : "Choose dates"; })();
+function dpOpen(pre) { let el = $("dpick"); if (!el) { el = document.createElement("div"); el.id = "dpick"; el.className = "dpwrap hidden"; document.body.appendChild(el); el.onclick = (e) => { if (e.target === el) dpClose(); }; } el.classList.remove("hidden"); if (DP.onPick) { DP.acct = undefined; dpYears(); } else { DP.preset = pre && pre.days ? pre : null; dpAcct(); } }
+function dpClose() { const el = $("dpick"); if (el) el.classList.add("hidden"); DP.onPick = null; DP.preset = null; }
+/* KING_ACCTFIRST (King, Dec 29: "the choose dates button takes you first to account selection. you should be able to use one account through backtesting sessions") */
+async function dpAcct() { const my = (dpAcct.n = (dpAcct.n || 0) + 1), pre = DP.preset; DP.acct = undefined; dpShell([["Choose account", dpAcct]], '<div class="dp-hint tiny muted">Loading your accounts</div>');
+  let all = []; try { all = await db.allTrades(); } catch (e) {} if (my !== dpAcct.n || $("dpick").classList.contains("hidden")) return;
+  const row = (a) => { const S = acctState(a, all), on = acct && acct.id === a.id; return `<button class="dp-ac${on ? " on" : ""}" data-ac="${esc(a.id)}" ${S.blown ? "disabled" : ""}><span class="dp-acn">${esc(a.name)}</span><b>${money(S.run)}</b><span class="tiny muted">${S.blown ? "Blown" : `<i class="${S.pnl >= 0 ? "pos-up" : "pos-dn"}">${S.pnl > 0 ? "+" : ""}${money(S.pnl)}</i> · ${S.tr.length} trade${S.tr.length === 1 ? "" : "s"}`}</span></button>`; };
+  dpShell([["Choose account", dpAcct]], `<div class="dp-hint muted">${pre ? esc(pre.name) + ". " : ""}Which account are you trading? Its balance carries over from session to session.</div><div class="dp-acs">${accts.filter((a) => !((a.rules || {}).blownAt && Date.now() - a.rules.blownAt > 7 * 864e5)).map(row).join("")}<button class="dp-ac${acct ? "" : " on"}" data-ac=""><span class="dp-acn">No account</span><b>${money(+prefs.bal)}</b><span class="tiny muted">Starts fresh every session</span></button><button class="dp-ac new" id="dp-newac"><span class="dp-acn">New account</span><span class="tiny muted">Eval or funded, your own rules</span></button></div>`);
+  $("dp-newac").onclick = () => { dpClose(); newSessionDlg(null, pre); };
+  $("dpick").querySelectorAll("[data-ac]").forEach((b) => b.onclick = () => { DP.acct = accts.find((a) => a.id === b.dataset.ac) || null; if (pre) { dpClose(); return startDates(pre.days, pre.name, DP.acct); } dpYears(); }); }
+/* the one way a session starts: an account (or none) + the days you selected */
+async function startDates(days, name, a) { if (!days.length) return toast("No trading days there"); if (pos.qty || orders.length || busyElsewhere()) return toast("Close positions and cancel orders first (on every chart)");
+  name = name || rangeTitle(days); if ((acct ? acct.id : null) !== (a ? a.id : null)) pickAcct(a ? a.id : null);
+  if (a) { const r = { ...(a.rules || {}) }; r.days = [...new Set([...(r.days || []), ...days])].sort(); a.rules = r; try { await db.updAccount(a.id, { rules: r }); } catch (e) {} }
+  blind = null; blindUI(); view("trade"); if (days.length > 1) { prefs.pl = { name, days, i: 0 }; savePrefs(); await plGo(0); return dpLabel(); }
+  prefs.pl = null; savePrefs(); plUI(); $("start").value = days[0] + "T08:30"; loadReplay.sel = { days, name }; loadReplay.fromDate = true; await loadReplay(); dpLabel(); }
+window.startDates = startDates;
+function dpShell(crumbs, body) { const ttl = (() => { const c = crumbs.map((x) => x[0]); const y = c.find((x) => /^\d{4}$/.test(x)), m = c.find((x) => DPM.includes(x)); return m ? `${m} ${y || ""}` : y ? (c.includes("Date range") ? `${y} · date range` : y) : c[0]; })();
+  if (DP.acct !== undefined && !DP.onPick) crumbs = [[DP.acct ? DP.acct.name : "No account", dpAcct], ...crumbs];
+  if (crumbs.length === 1) crumbs = [];
   $("dpick").innerHTML = `<div class="dp"><div class="dp-title">${esc(ttl.toUpperCase())}</div><div class="dp-top"><div class="dp-crumbs">${crumbs.map((c, i) => `<button class="dp-cr" data-cr="${i}">${esc(c[0])}</button>`).join('<span class="dp-sep">›</span>')}</div><button class="dp-x" title="Close">×</button></div>${body}</div>`;
   $("dpick").querySelector(".dp-x").onclick = dpClose; $("dpick").querySelectorAll(".dp-cr").forEach((b) => b.onclick = () => crumbs[+b.dataset.cr][1]()); }
-async function dpTest(days, name) { if (!days.length) return toast("No trading days there"); if (DP.onPick) { const cb = DP.onPick; DP.onPick = null; dpClose(); return cb(days, name); } if (pos.qty || orders.length) return toast("Close positions and cancel orders first"); dpClose();
-  if (days.length === 1) { prefs.pl = null; savePrefs(); plUI(); blind = null; blindUI(); $("start").value = days[0] + "T08:30"; loadReplay.fromDate = true; await loadReplay(); dpLabel(); return; }
-  prefs.pl = { name, days, i: 0 }; savePrefs(); await plGo(0); dpLabel(); }
+async function dpTest(days, name) { if (!days.length) return toast("No trading days there"); if (DP.onPick) { const cb = DP.onPick; DP.onPick = null; dpClose(); return cb(days, name); } const a = DP.acct === undefined ? acct : DP.acct; dpClose(); return startDates(days, name, a); }
 /* KING_DATEPICK2 (King, Nov 14 round 2): any date format + typos, year → months with "Select specific date range" on top, real calendar timelines, random week here */
 function dpFuzzyMonth(w) { w = w.toLowerCase().replace(/[^a-z]/g, ""); if (w.length < 3) return -1; let best = -1, bd = 9;
   const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
@@ -4156,13 +4178,13 @@ function dpSearch(q) { q = String(q || "").toLowerCase().replace(/(\d)(st|nd|rd|
 function dpRandomWeek() { const a = DP.from, z = dpLast() - 7 * 864e5; for (let g = 0; g < 200; g++) { let t = a + Math.random() * (z - a); t = Math.floor(t / 864e5) * 864e5; const wd = new Date(t).getUTCDay(); t -= ((wd + 6) % 7) * 864e5; const days = dpDays(t, t + 4 * 864e5); if (days.length >= 3) return days; } return []; }
 function dpYears() { const y0 = 2021, y1 = new Date(dpLast()).getUTCFullYear(); let ys = ""; for (let y = y1; y >= y0; y--) ys += `<button class="dp-big" data-y="${y}">${y}</button>`;
   dpShell([["Choose dates", dpYears]], `<div class="dp-search"><input id="dp-q" placeholder="Type any date: “jan 1st 2023”, “3/14/24”, “april 2025”, “2025”" autocomplete="off"><button id="dp-qgo" class="primary">Go</button></div>
-    ${sess && B["1m"].bars.length ? `<div class="dp-cancel"><span class="tiny muted">In a session on ${esc(($("start").value || "").slice(0, 10))}</span><button id="dp-cancel" class="danger">Cancel this session</button></div>` : ""}
+    ${sess && B["1m"].bars.length ? `<div class="dp-cancel"><span class="tiny muted">In a session on ${esc(($("start").value || "").slice(0, 10))}</span><button id="dp-cancel" class="danger">End this session</button></div>` : ""}
     <div class="row dp-mrow"><button id="dp-rw">🎲 Random week</button><button id="dp-shot" title="Paste or pick a chart screenshot; KAIROS reads the date and time">📋 From screenshot</button></div><div class="dp-hint tiny muted">Pick a year</div><div class="dp-grid">${ys}</div>`);
   const go = () => { const r = dpSearch($("dp-q").value); if (!r) return toast("Couldn't read that date. Try “jan 1 2023” or “2023-01-01”"); if (r.m < 0) return dpMonths(r.y);
     if (r.d) { const t = Date.UTC(r.y, r.m, r.d); if (!dpTrading(t)) { const nx = dpDays(t, t + 6 * 864e5)[0]; if (!nx) return toast("No trading day near that date"); toast(dpIso(t) + " isn't a trading day, so it opens " + nx); return dpTest([nx], ""); } return dpTest([dpIso(t)], ""); }
     dpWeeks(r.y, r.m); };
   $("dp-qgo").onclick = go; $("dp-q").onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") go(); }; setTimeout(() => $("dp-q") && $("dp-q").focus(), 30);
-  { const cb = $("dp-cancel"); if (cb) { let armed = 0; cb.onclick = () => { if (!armed) { armed = 1; cb.textContent = "Click again to confirm"; cb.classList.add("armed"); setTimeout(() => { if (armed === 1) { armed = 0; cb.textContent = "Cancel this session"; cb.classList.remove("armed"); } }, 4000); return; } armed = 2; cancelSession(); }; } }   // KING_CANCELSESS
+  { const cb = $("dp-cancel"); if (cb) cb.onclick = () => { dpClose(); endAsk(); }; }   // KING_CANCELSESS
   $("dp-shot").onclick = async () => { try { const items = await navigator.clipboard.read(); for (const it of items) { const ty = it.types.find((t) => t.startsWith("image/")); if (ty) { dpClose(); return shotToReplay(await it.getType(ty)); } } } catch (e) {}
     const f = document.createElement("input"); f.type = "file"; f.accept = "image/*"; f.onchange = () => { if (f.files[0]) { dpClose(); shotToReplay(f.files[0]); } }; f.click(); };
   $("dp-rw").onclick = () => { const d = dpRandomWeek(); dpTest(d, "Week of " + new Date(d[0] + "T12:00:00Z").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) + " - Random Week"); };   // KING_RWNAME (King, Dec 1)
@@ -4197,9 +4219,14 @@ function dpWeeks(y, m) { const a = Date.UTC(y, m, 1), z = Date.UTC(y, m + 1, 0),
 // KING_SWEDISH: English and Swedish copies of the demo next to each other, both fully clickable
 function langCompare() { const u = (l) => location.pathname + "?demo=1&lang=" + l; wideDlg(`<h3>English and Swedish, side by side</h3><p class="small muted">Two live copies of the demo. Click around in either one.</p><div class="lcmp"><figure><figcaption>English</figcaption><iframe src="${u("en")}" title="KAIROS in English" loading="lazy"></iframe></figure><figure><figcaption>Svenska</figcaption><iframe src="${u("sv")}" title="KAIROS på svenska" loading="lazy"></iframe></figure></div>`, [{ t: "Close" }]); $("dlgbox").classList.add("lcmpbox"); }
 window.langCompare = langCompare;
-function cancelSession() { if (pos.qty || orders.length || (typeof busyElsewhere === "function" && busyElsewhere())) return toast("Close positions and cancel orders first");
+/* KING_ENDBTN (King, Dec 29: "if youre in a session, it should make the dates button red and add a 'end?' to the right of the dates on the same button") */
+function endAsk() { if (duel && !duel.fin) return toast("Finish your 1v1 first (tap the 1v1 pill up top)"); if (pos.qty || orders.length || busyElsewhere()) return toast("Close positions and cancel orders first (on every chart)");
+  const net = hist.reduce((s, t) => s + (+t.pnl || 0), 0), n = hist.length, R = (sess && sess.rules) || {};
+  wideDlg(`<h3>End this session?</h3><p class="small muted">${blind ? "Mystery day" : esc(R.title || rangeTitle(R.days || [sessDay(nowT())]))}${acct ? " · " + esc(acct.name) : " · No account"}</p><div class="kvs endkv"><div><span>Trades</span><b>${n}</b></div><div><span>Win rate</span><b>${n ? Math.round((100 * hist.filter(isW).length) / n) + "%" : "–"}</b></div><div><span>P&amp;L</span><b class="${net >= 0 ? "pos-up" : "pos-dn"}">${money(net)}</b></div><div><span>Balance</span><b>${money(balance())}</b></div></div><p class="tiny muted">Your trades stay in the Journal.${acct ? " " + esc(acct.name) + " keeps this balance for your next session." : ""}</p>`,
+    [{ t: "Keep going" }, { t: "End, pick new dates", f: () => cancelSession() && dpOpen() }, { t: "End session", primary: true, f: () => { cancelSession(); } }]); }
+function cancelSession() { if (!DEMO && hist.some((t) => !t.id)) return toast("Your last trade isn't saved yet. Refresh the page, then end the session."), false; if (pos.qty || orders.length || (typeof busyElsewhere === "function" && busyElsewhere())) return toast("Close positions and cancel orders first");
   try { pause(); } catch (e) {} dpClose(); openClear(); loadReplay.mid = false; sess = null; room = null; for (const tf of ["1m", "15s"]) { B[tf].bars = []; B[tf].i = -1; } for (const k of Object.keys(X)) delete X[k]; months = new Set(); cursorT = 0; hist = [];
-  prefs.pl = null; prefs.lastStart = null; savePrefs(); $("start").value = ""; try { rebuildAll(); } catch (e) {} try { livePill(); } catch (e) {} dpLabel(); toast("Session cancelled"); kShowLatest(); }
+  prefs.pl = null; prefs.lastStart = null; prefs.ended = true; lock = null; plUI(); savePrefs(); $("start").value = ""; acctStart().then(refresh); try { rebuildAll(); } catch (e) {} try { livePill(); } catch (e) {} dpLabel(); toast("Session ended"); kShowLatest(); return true; }
 window.cancelSession = cancelSession;
 /* KING_CHARTGUARD (King, Nov 28: "changed my theme, came back, no candles"): coming back to Trade, any chart whose series lost its candles
    gets them back (and its view if it had none); with no session and nothing loaded, the newest data loads. */
@@ -4217,8 +4244,8 @@ async function kShowLatest() { try { sym = $("sym").value || sym; inst = INST[sy
     B["1m"].i = B["1m"].bars.length - 1; cursorT = B["1m"].bars.length ? B["1m"].bars[B["1m"].i].t : 0;
     await loadOthers(); rebuildAll(); panes.forEach((p) => { try { autoOn(p); p.chart.timeScale().scrollToRealTime(); } catch (e) {} });
     toast("Showing the newest data. Choose dates to start a session"); } catch (e) {} }
-function dpLabel() { const b = $("choosedates"); if (!b) return; const v = $("start").value, P = prefs.pl; ($("cd-lbl") || b.querySelector("span:last-of-type")).textContent = P && P.days && P.days.length > 1 ? `${P.name} (${P.i + 1}/${P.days.length})` : v ? new Date(v.slice(0, 10) + "T12:00:00Z").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "Choose dates"; }
-$("choosedates") && ($("choosedates").onclick = dpOpen); $("gotobtn") && ($("gotobtn").onclick = dpOpen);
+function dpLabel() { const b = $("choosedates"); if (!b) return; const on = !!sess, v = $("start").value, P = on && prefs.pl && prefs.pl.sid === sess.id ? prefs.pl : null; b.classList.toggle("insess", on); b.title = on ? "End this session" : "Choose dates"; if (!$("cd-end")) { const e = document.createElement("span"); e.id = "cd-end"; e.textContent = "end?"; b.append(e); } ($("cd-lbl") || b.querySelector("span:last-of-type")).textContent = P && P.days && P.days.length > 1 ? `${P.name} (${P.i + 1}/${P.days.length})` : v ? new Date(v.slice(0, 10) + "T12:00:00Z").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "Choose dates"; }
+$("choosedates") && ($("choosedates").onclick = () => (sess ? endAsk() : dpOpen())); $("gotobtn") && ($("gotobtn").onclick = dpOpen);
 $("start").addEventListener("change", dpLabel); setTimeout(() => { try { dpLabel(); } catch (e) {} }, 300);
 
 /* KING_REESEWIN (King, Nov 14): the end-of-session window is a wide bordered window that fits the screen. Next → Reese's trade on YOUR chart:
@@ -4324,38 +4351,37 @@ function rangeTitle(days) { if (!days.length) return "Session"; const a = days[0
   const wk = (D(z) - D(a)) / 864e5 <= 6 && D(a).getUTCDay() >= 1; if (wk) { const mon = new Date(D(a) - ((D(a).getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10); return `Week of ${longDate(mon)}`; }
   const short = (s) => { const d = D(s); return `${DPM[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`; }; return `${short(a)} to ${longDate(z)}`; }
 const fundedAlive = () => accts.filter((a) => a.kind === "funded" && !(a.rules || {}).blownAt);
-async function newSessionDlg(cont) {   // cont = an existing account to continue on new dates
+async function newSessionDlg(cont, plan) {   // cont = an existing account to continue on new dates
   const last = prefs.lastSess || null, nf = fundedAlive().length;
-  if (cont) { dpPick((days, name) => continueAcct(cont, days)); return; }
+  if (cont) { dpPick((days, name) => continueAcct(cont, days, name)); return; }
   const v = (k, d) => (last && last[k] != null ? last[k] : d);
-  wideDlg(`<h3>New session</h3><p class="small muted">Step 1 of 2 · account settings. Next you pick the dates.</p>
-    <div class="ns-grid"><label>Account<select id="ns-kind"><option value="eval">Eval</option><option value="funded" ${nf ? "" : "disabled"}>Funded (${nf} available)</option></select></label>
+  wideDlg(`<h3>New account</h3><p class="small muted">Set up the account${plan ? "" : ", then pick the dates"}. You can keep using it for every session after this one.</p>
+    <div class="ns-grid"><label>Name<input id="ns-name" maxlength="60" value="${esc("Account " + (accts.length + 1))}"></label><label>Account<select id="ns-kind"><option value="eval">Eval</option><option value="funded" ${nf ? "" : "disabled"}>Funded (${nf} available)</option></select></label>
       <label>Preset<select id="ns-pre"><option value="lf50">LucidFlex 50K</option><option value="lf25">LucidFlex 25K</option>${last ? '<option value="last" selected>My last settings</option>' : ""}<option value="custom">Custom</option></select></label>
       <label id="ns-frow" class="hidden">Funded account<select id="ns-fund">${fundedAlive().map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
       <label>Starting balance ($)<input id="ns-bal" type="number" value="${v("bal", 50000)}"></label><label>Max drawdown ($, end of day)<input id="ns-mdd" type="number" value="${v("mdd", 2000)}"></label>
       <label>Daily loss limit ($, 0 = none)<input id="ns-dll" type="number" value="${v("dll", 0)}"></label><label>Daily profit target / max win ($, 0 = none)<input id="ns-mxw" type="number" value="${v("mxw", 0)}"></label>
       <label id="ns-ptgrow">Eval profit target ($)<input id="ns-ptg" type="number" value="${v("ptg", 3000)}"></label></div>
     <p class="tiny muted">LucidFlex evals: end-of-day trailing max loss, no daily loss limit, 50% consistency, the max loss locks at start − $100 once you're up the target. Funded: payout after 5 winning days of $150+.</p>`,
-    [{ t: "Cancel" }, { t: "Next: choose dates →", primary: true, f: () => { const kind = $("ns-kind").value, fid = $("ns-fund") && $("ns-fund").value, pre = $("ns-pre").value;
+    [{ t: "Cancel" }, { t: plan ? "Start session" : "Next: choose dates", primary: true, f: () => { const kind = $("ns-kind").value, fid = $("ns-fund") && $("ns-fund").value, pre = $("ns-pre").value;
       const R = { bal: +$("ns-bal").value || 50000, mdd: +$("ns-mdd").value || 0, dll: +$("ns-dll").value || 0, mxw: +$("ns-mxw").value || 0, ptg: kind === "eval" ? +$("ns-ptg").value || 0 : 0, pre };
-      prefs.lastSess = R; savePrefs();
-      if (kind === "funded") { const fa = accts.find((a) => a.id === fid); if (!fa) return toast("No funded account available"); dpPick((days) => continueAcct(fa, days)); return; }
-      dpPick((days) => createSessionAcct("eval", R, days)); } }]);
+      prefs.lastSess = { ...R }; savePrefs(); R.name = $("ns-name").value.trim();
+      if (kind === "funded") { const fa = accts.find((a) => a.id === fid); if (!fa) return toast("No funded account available"); const go = (days, name) => continueAcct(fa, days, name); if (plan) go(plan.days, plan.name); else dpPick(go); return; }
+      const mk = (days, name) => createSessionAcct("eval", { ...R, dname: name }, days); if (plan) mk(plan.days, plan.name); else dpPick(mk); } }]);
   const fill = () => { const p = $("ns-pre").value, P = SESS_PRESETS[p]; if (P) { $("ns-bal").value = P[1]; $("ns-mdd").value = P[2].mdd; $("ns-dll").value = P[2].dll; $("ns-mxw").value = P[2].mxw; $("ns-ptg").value = P[2].ptg; } };
   $("ns-pre").onchange = fill; if (!last) fill();
   $("ns-kind").onchange = () => { const f = $("ns-kind").value === "funded"; $("ns-frow").classList.toggle("hidden", !f); $("ns-ptgrow").classList.toggle("hidden", f); ["ns-pre", "ns-bal", "ns-mdd", "ns-dll", "ns-mxw"].forEach((id) => ($(id).disabled = f)); }; }
 function dpPick(cb) { DP.onPick = cb; dpOpen(); }
 async function createSessionAcct(kind, R, days, extra) { const P = SESS_PRESETS[R.pre] || null, base = P ? P[2] : {};
   const rules = { mdd: R.mdd, dll: R.dll, ptg: R.ptg, mxw: R.mxw || 0, eod: base.eod !== false, cons: kind === "eval" ? (base.cons || 0) : 0, lock: base.lock !== false, maxMini: base.maxMini || null, days, ...(extra || {}) };
-  const row = { name: (kind === "funded" ? "Funded · " : "") + rangeTitle(days), kind, start_bal: R.bal, rules };
-  try { const n = await db.newAccount(row); accts.push(n); pickAcct(n.id); prefs.pl = { name: n.name, days, i: 0 }; savePrefs(); await plGo(0); return n; } catch (e) { toast(e.message); } }
-async function continueAcct(a, days) { const r = { ...(a.rules || {}) }; r.days = [...new Set([...(r.days || []), ...days])].sort(); try { await db.updAccount(a.id, { rules: r }); a.rules = r; } catch (e) {}
-  pickAcct(a.id); prefs.pl = { name: a.name, days, i: 0 }; savePrefs(); await plGo(0); }
+  const row = { name: (kind === "funded" ? "Funded · " : "") + (R.name || rangeTitle(days)), kind, start_bal: R.bal, rules };
+  try { const n = await db.newAccount(row); accts.push(n); if (days.length) await startDates(days, R.dname, n); else pickAcct(n.id); return n; } catch (e) { toast(e.message); } }
+async function continueAcct(a, days, name) { return startDates(days, name, a); }
 /* blown → locked, passed eval → funded in the same session */
 async function sessCheck() { if (!acct) return; const all = await db.allTrades(), S = acctState(acct, all), r = acct.rules || {};
   if (S.blown && !r.blownAt) { r.blownAt = Date.now(); acct.rules = r; try { await db.updAccount(acct.id, { rules: r }); } catch (e) {} lock = { why: "Account blown", until: Infinity }; blownCard(acct, S); }
   if (acct.kind !== "funded" && S.passed && !r.passedAt) { r.passedAt = Date.now(); acct.rules = r; try { await db.updAccount(acct.id, { rules: r }); } catch (e) {}
-    const rest = (prefs.pl && prefs.pl.days ? prefs.pl.days.slice(prefs.pl.i + 1) : []); const R = { bal: +acct.start_bal, mdd: r.mdd, dll: r.dll, ptg: 0, mxw: r.mxw, pre: null };
+    const rest = (prefs.pl && prefs.pl.days ? prefs.pl.days.slice(prefs.pl.i + 1) : []); const R = { name: acct.name, bal: +acct.start_bal, mdd: r.mdd, dll: r.dll, ptg: 0, mxw: r.mxw, pre: null };
     const f = await createSessionAcct("funded", R, rest.length ? rest : [], { fromEval: acct.id, eod: r.eod, lock: r.lock, maxMini: r.maxMini }); if (f) toast("🎉 Funded account created: " + f.name); } }
 function blownCard(a, S) { wideDlg(`<div class="blowncard"><h3>Account blown</h3><p class="small">${esc(a.name)}</p><div class="kvs"><div><span>Final balance</span><b>${money(S.run)}</b></div><div><span>P&amp;L</span><b class="pos-dn">${money(S.pnl)}</b></div><div><span>Trades</span><b>${S.tr.length}</b></div><div><span>Win rate</span><b>${S.tr.length ? Math.round((100 * S.tr.filter(isW).length) / S.tr.length) : 0}%</b></div></div><p class="tiny muted">Trading is locked for this session. It stays in your list (red) for 7 days.</p></div>`,
   [{ t: "Close" }, { t: "New session", primary: true, f: () => newSessionDlg() }]); }
