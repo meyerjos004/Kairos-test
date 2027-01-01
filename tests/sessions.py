@@ -97,5 +97,17 @@ async def main():
         await pg.evaluate("document.getElementById('start').value='2026-10-20T10:00'"); await pg.evaluate("loadReplay()"); check("opening another date outside the selection is its own session", db.t["sessions"][-1]["rules"]["days"] == ["2026-10-20"] and await pg.evaluate("!prefs.pl"))
         # KING_VIDFIT (King, Jan 1): a Reese recap fills the media window instead of being 200px wide
         v = await pg.evaluate("(async()=>{prefs.media={show:true,tab:'yt',op:100,x:340,y:5,w:588,h:800};mediaUI();playVid('https://youtu.be/DZEVxR7slnM','Reese · Sep 1, 2026 recap');await new Promise(r=>setTimeout(r,300));const w=document.querySelector('#media .vfr').offsetWidth,t=prefs.media.tab;document.getElementById('m-vx').click();prefs.media.show=false;mediaUI();return [w,t]})()"); check("a Reese recap fills the media window, on his tab", v[0] > 540 and v[1] == "lib", v)
+        # KING_EXITMK + KING_TAGSWEEP (King, Jan 1): exit arrows for every kind of close, and no position tag without a position
+        MK = "(async()=>{await new Promise(r=>setTimeout(r,600));return panes[0].series.markers().filter(m=>/arrow/.test(m.shape)).map(m=>m.shape).join()})()"
+        db3 = DB(prefs(lastStart="2026-12-14T10:00")); c3 = await ctx(db3); p3 = await c3.new_page(); p3.on("pageerror", lambda e: errs.append(str(e))); await ready(p3, URL)
+        async def leg(side, how): await p3.evaluate("([s,how])=>(async()=>{fill(s,2,last(),nowT(),null);await stepFwd();await stepFwd();if(how==='x')closeAll();else if(how==='opp')fill(-s,2,last(),nowT(),null);else{pos[how]=rnd(last());for(let i=0;i<60&&pos.qty;i++)await stepFwd();}for(let i=0;i<2;i++)await stepFwd();})()", [side, how])
+        got = []
+        for side, how in ((1, "tp"), (1, "sl"), (1, "x"), (1, "opp"), (-1, "tp")): await leg(side, how); got.append(await p3.evaluate("(()=>execs.slice(-2).map(x=>x.side*x.qty).join()+' '+execs.length)()"))
+        check("target, stop, x and opposite order all leave one exit arrow", got == ["2,-2 2", "2,-2 4", "2,-2 6", "2,-2 8", "-2,2 10"], got)
+        m1 = await p3.evaluate(MK); check("the exit arrow is drawn", "arrowDown" in m1 and "arrowUp" in m1, m1)
+        await p3.evaluate("()=>{fill(1,3,last(),nowT(),null);fill(-1,5,last(),nowT(),null)}"); x = await p3.evaluate("[pos.qty,execs.slice(-3).map(x=>x.side*x.qty).join()]"); check("selling more than you hold: one exit, one new entry", x == [-2, "3,-3,-2"], x)
+        n1 = await p3.evaluate("[execs.length,execs.reduce((a,x)=>a+x.side*x.qty,0)]"); await ready(p3); n2 = await p3.evaluate("[execs.length,execs.reduce((a,x)=>a+x.side*x.qty,0)]"); check("arrows come back after a refresh", n2 == n1, [n1, n2])
+        await p3.evaluate("()=>repaintAll()"); up = await p3.evaluate("!!document.querySelector('.postag:not(.hidden)')")
+        k = await p3.evaluate("(async()=>{const e=document.querySelector('.postag'),c=e.cloneNode(true);c.classList.remove('hidden');document.body.appendChild(c);closeAll();document.querySelectorAll('.postag').forEach(z=>z.classList.remove('hidden'));await new Promise(r=>setTimeout(r,800));return document.querySelectorAll('.postag:not(.hidden),.brtag:not(.hidden)').length})()"); check("a leftover position tag is gone within a second", up and k == 0, [up, k])
         check("no page errors", not errs, errs[:4]); await b.close()
 asyncio.run(main()); print(f"PASS {len(OK)}  FAIL {len(FAIL)}"); sys.exit(1 if FAIL else 0)

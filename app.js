@@ -320,7 +320,7 @@ async function loadReplay() { const my = (loadReplay.n = (loadReplay.n || 0) + 1
   if (back) { sess = back.sess; startBal = +sess.account_start; loadReplay.fromDate = false; } else
   try { const made = await db.newSession({ name: sel ? sel.name : sym + " " + fmt(loc(t0)), symbol: sym, start_ts: t0, cursor_ts: t0, tf: prefs.tfs[0], account_start: startBal, risk_pct: prefs.riskp, rules: { dll: prefs.dll, mdd: prefs.mdd, ptg: prefs.ptg, src: loadReplay.fromDate ? "date" : "view", days: sel ? sel.days : [sessDay(t0)], ...(sel ? { title: sel.name } : {}) }, ...(acct ? { account_id: acct.id } : {}) }); if (stale()) return; sess = made; sess._blind = !!blind; loadReplay.fromDate = false; prefs.ended = false; if (sel && prefs.pl) prefs.pl.sid = sess.id; else if (!openQuiet && prefs.pl) { prefs.pl = null; plUI(); } }   // KING_REALSESS2 (King, Dec 2): only a session started by picking a date counts as a session for friends
   catch (e) { return toast("Could not start a session: " + e.message); }
-  hist = back ? back.hist : []; if (!back || back.day) alerts = []; lock = back ? openLock() : null; openClaim(sess.id, back); loadReplay.mid = false; rebuildAll(); drawAlerts(); if (back) drawOrders(); dpLabel();
+  hist = back ? back.hist : []; execFill(); if (!back || back.day) alerts = []; lock = back ? openLock() : null; openClaim(sess.id, back); loadReplay.mid = false; rebuildAll(); drawAlerts(); if (back) drawOrders(); dpLabel();
   { const ev = (prefs.notif || {}).news === false ? [] : econOn(new Date(loc(t0) * 1000).toISOString().slice(0, 10)); if (ev.length) setTimeout(() => toast("📅 News today: " + ev.map((e) => `${e.name} ${e.hm} ET`).join(", ")), 900); } panes.forEach((p) => p.chart.timeScale().scrollToRealTime()); toast(""); prefs.sym = sym; openSave(true); savePrefs();
   try { if (!builtOnce) buildFx(true); builtOnce = true; } catch (e) {}   // KING_STARTFX + KING_FXONCE (Nov 14): the cursor build only plays when the site loads, never on replay-from-candle, take/fade, setups or date picks
   panes.forEach((p) => { try { autoOn(p); if (loadReplay.center) { const r = p.chart.timeScale().getVisibleLogicalRange(); if (r) p.chart.timeScale().scrollToPosition((r.to - r.from) / 2, false); } } catch (e) {} }); loadReplay.center = false;   // KING_SNAP
@@ -1307,8 +1307,7 @@ function stratDlg() { const S = JSON.parse(JSON.stringify(strats())); let open =
     prefs.strats = out; if (prefs.stratOn != null && !out[prefs.stratOn]) prefs.stratOn = null; chk = new Set(); savePrefs(); chkUI(); });
   $("dlgbox").classList.add("stbox"); /* KING_STRATWIDE (King, Nov 28): bigger strategies window */ wire(); }
 function fill(side, qty, price, t, br, toolId) {
-  try { execs.push({ sym, side, qty, price, t }); } catch (e) {}
-  if (!pos.qty || Math.sign(pos.qty) === side) { snd("fill"); buzz(25); }
+  if (!pos.qty || Math.sign(pos.qty) === side) { execs.push({ sym, side, qty, price, t }); snd("fill"); buzz(25); }   // KING_EXITMK: the closing part gets its arrow in record()
   if (!pos.qty || Math.sign(pos.qty) === side) {
     const nq = pos.qty + side * qty; pos.avg = pos.qty ? (pos.avg * Math.abs(pos.qty) + price * qty) / Math.abs(nq) : price; if (!pos.qty) { pos.t = t; pos.hi = price; pos.tags = [...(pos.tags || []).filter((x) => !/^(strat|rules):/.test(x)), ...stratTags()]; } pos.qty = nq;
     if (br) { if (br.slPx != null) pos.sl = br.slPx; else if (br.slPts) pos.sl = rnd(pos.avg - side * br.slPts); if (br.tpPx != null) pos.tp = br.tpPx; else if (br.tpPts) pos.tp = rnd(pos.avg + side * br.tpPts); }
@@ -1320,6 +1319,7 @@ function record(cq, price, t, outcome) { setTimeout(checkAcctPass, 400); setTime
   const side = Math.sign(pos.qty), pnl = (price - pos.avg) * side * cq * inst.pt - fee(cq), r = pos.risk ? ((price - pos.avg) * side) / pos.risk : null;
   if (Math.abs(pos.qty) <= cq && prefs.chkShow) setTimeout(() => { chk = new Set(); chkUI(); }, 0);
   const row = { session_id: sess && sess.id, ...(acct ? { account_id: acct.id } : {}), tags: pos.tags || [], symbol: sym, dir: side, qty: cq, entry: +pos.avg.toFixed(2), stop: pos.sl, target: pos.tp, exit: price, t_entry: pos.t, t_exit: t, outcome, r: r == null ? null : +r.toFixed(2), pnl: +pnl.toFixed(2), fees: fee(cq) };
+  execs.push({ sym, side: -side, qty: cq, price, t });   // KING_EXITMK (King, Jan 1: "theres no red arrow that shows that it exited"): target, stop, the x, flatten and limits all leave an exit arrow
   hist.push(row); pos.qty -= side * cq; snd(outcome === "win" ? "target" : outcome === "loss" ? "stop" : "closed"); buzz(pnl > 0 ? [20, 40, 20] : 60);
   if (!pos.qty) { const tl = drawings.find((d) => d.id === pos.tool); if (tl) tl.state = "done"; pos = flat(); repaintAll(); }
   openSave(); db.addTrade(row).then((d) => { Object.assign(row, d); openSave(); reviewCard(row); shot(d.id); if (notionAuto) notion("sync", { ids: [d.id] }).catch(() => {}); }).catch((e) => toast("Trade not saved: " + e.message));
@@ -1342,6 +1342,9 @@ function engineBar(b) {
   }
   guard(); drawOrders();
 }
+function execFill() { execs.length = 0;   // KING_EXITMK: arrows belong to this session; after a refresh they come back from its trades and open positions
+  for (const h of hist) { const q = Math.abs(+h.qty) || 1; execs.push({ sym: h.symbol, side: h.dir, qty: q, price: +h.entry, t: +h.t_entry }); if (h.t_exit) execs.push({ sym: h.symbol, side: -h.dir, qty: q, price: +h.exit, t: +h.t_exit }); }
+  for (const [k, P] of [[sym, pos], ...otherSyms().map((k) => [k, CTX[k].pos])]) if (P && P.qty) execs.push({ sym: k, side: Math.sign(P.qty), qty: Math.abs(P.qty), price: P.avg, t: P.t }); panes.forEach((p) => (p._mkk = null)); }
 function closeAll(why) { if (pos.qty) record(Math.abs(pos.qty), last(), nowT(), why ? "rule" : "manual"); drawOrders(); refresh(); }
 function reverse() { if (!pos.qty || !canTrade()) return; const q = Math.abs(pos.qty), s = -Math.sign(pos.qty); closeAll(); fill(s, q, last(), nowT(), autoBr()); }
 function toBE() { if (pos.qty) { pos.sl = rnd(pos.avg); drawOrders(); refresh(); } }
@@ -4894,6 +4897,11 @@ function brTags(p) { const on = pos.qty && paneSym(p) === sym && !p.dead; let ps
     const c = pcol(k); el.style.setProperty("--c", c); el.style.setProperty("--ct", onCol(c));
     el.classList.remove("hidden"); el.style.top = Math.round(y - 14) + "px"; el.style.right = ps + 10 + "px"; el.children[0].textContent = k === "tp" ? "TP" : pos.trail ? "TRAIL" : "SL"; el.children[1].textContent = px2(pos[k]); el.children[2].textContent = brAmt(k); }); }
 { const _paint = paint; paint = function (p) { const r = _paint.apply(this, arguments); try { posTag(p); brTags(p); } catch (e) {} return r; }; }
+/* KING_TAGSWEEP (King, Jan 1: "after hitting tp the long bar still shows"): the position, target and stop tags on screen must belong to an open position on that
+   chart. Twice a second any that don't are removed, and the ones that do are put back on their price, whatever drew them last. */
+function tagSweep() { document.querySelectorAll(".postag:not(.hidden),.brtag:not(.hidden)").forEach((el) => { const p = panes.find((q) => !q.dead && q.el.contains(el));
+    if (!p || !pos.qty || paneSym(p) !== sym) return el.remove(); if (!POSTAG.drag) { posTag(p); brTags(p); } }); }
+setInterval(() => { try { tagSweep(); } catch (e) {} }, 500);
 
 // KING_CMDK (Nov 20, from King's Instagram "Websites" saves: the ⌘K quick-actions idea): press Ctrl/⌘+K (or "/" on the chart)
 // for one search box that does everything: go to a page, change timeframe, symbol, layout, theme, skin, play/pause, flatten…
