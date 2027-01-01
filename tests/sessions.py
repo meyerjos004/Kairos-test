@@ -115,5 +115,13 @@ async def main():
         await p4.evaluate("cancelSession()"); await p4.wait_for_timeout(3500)
         z = await p4.evaluate("(async()=>{const o=[];for(const p of panes){const s=paneSym(p),b=(await loadMonth(INST[s].data,'1m','2026-12')).at(-1),r=p.chart.timeScale().getVisibleLogicalRange(),n=p.candles.length,y=p.series.priceToCoordinate(p.candles.at(-1).close);o.push({s,tf:prefs.tfs[p.i],newest:p.candles.at(-1).time===bucket(loc(b.t),60),edge:r.to>=n-1&&r.to<n+30,w:Math.round(r.to-r.from),seen:y>0&&y<p.el.clientHeight,auto:p.chart.priceScale('right').options().autoScale})}return o})()")
         check("ending a session: every chart on 1m at its own newest candle, in view", len(z) == 2 and z[0]["s"] != z[1]["s"] and all(x["tf"] == "1m" and x["newest"] and x["edge"] and x["seen"] and x["auto"] and 60 <= x["w"] <= 170 for x in z), z); await shot(p4, "snap")
+        # KING_RBTRADE (King, Jan 1): the charts' floating bars stay on the Trade page
+        FL = "(()=>['replaybar','favbar','pad','tools'].filter(i=>{const e=document.getElementById(i);return e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'}))()"
+        await p4.evaluate("()=>{prefs.rbPos={x:600,y:240};rbUI();view('trade')}"); await p4.wait_for_timeout(300); f0 = await p4.evaluate(FL); R0 = "(()=>{const r=document.getElementById('replaybar').getBoundingClientRect();return [r.x,r.y].map(Math.round)})()"; r0 = await p4.evaluate(R0); bad = []
+        for v in ("journal", "tj", "stats", "accounts", "tax", "learn", "help", "friends", "settings"):
+            await p4.evaluate("v=>view(v)", v); await p4.wait_for_timeout(350); await p4.evaluate("dispatchEvent(new Event('resize'))"); await p4.wait_for_timeout(100); s = await p4.evaluate(FL)
+            if s: bad.append([v, s])
+            if v == "stats": await shot(p4, "stats")
+        await p4.evaluate("view('trade')"); await p4.wait_for_timeout(400); check("replay, favorites, order and drawing bars only on the Trade page", "replaybar" in f0 and not bad and await p4.evaluate(FL) == f0 and await p4.evaluate(R0) == r0, [f0, bad, r0, await p4.evaluate(R0)])
         check("no page errors", not errs, errs[:4]); await b.close()
 asyncio.run(main()); print(f"PASS {len(OK)}  FAIL {len(FAIL)}"); sys.exit(1 if FAIL else 0)
