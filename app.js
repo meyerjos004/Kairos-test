@@ -2206,7 +2206,7 @@ function reesePop(r) {
   wideDlg(`<div class="rw-grid"><div>`+`<h3>Reese ${r.result === "said" ? "said he traded" : r.dir ? "traded" : r.result === "journal" ? "posted" : "planned"} this session</h3><div class="muted small">${r.day} · ${r.session} · ${r.symbol}</div>
     ${r.dir ? `<div class="shrow"><span class="${r.dir > 0 ? "pos-up" : "pos-dn"}">${r.dir > 0 ? "Long" : "Short"}</span>${r.entry ? " @ " + px2(+r.entry) : ""}${r.exit ? " → " + px2(+r.exit) : ""} · <b>${r.result}</b></div>` : ""}
     <p class="small">${esc(r.summary)}</p>${(r.quotes || []).length ? `<div class="quotes">${r.quotes.slice(0, 4).map((q) => `<div>“${esc(q)}”</div>`).join("")}</div>` : ""}
-    ${reeseMedia(r, true)}${r.video_url ? `<p><button class="small" data-vid="${esc((r.video_url.match(/([A-Za-z0-9_-]{11})/) || [])[1] || "")}" data-title="Reese · ${esc(r.day)} recap" onclick="playVid('${esc(r.video_url)}', 'Reese · ${esc(r.day)} ${r.video_start != null ? "· the trade" : "recap"}', ${+r.video_start || 0}, ${+r.video_end || 0})">▶ ${r.video_start != null ? "Watch this trade" : "Watch his recap"}</button>${r.video_start != null ? ` <button class="small ghost" onclick="playVid('${esc(r.video_url)}', 'Reese · ${esc(r.day)} recap')">Full video</button>` : ""}</p>` : ""}
+    ${reeseMedia(r, true)}${r.video_url ? `<p><button class="small" data-vid="${esc((r.video_url.match(/([A-Za-z0-9_-]{11})/) || [])[1] || "")}" data-title="Reese · ${esc(dayNice(r.day))} recap" onclick="playVid('${esc(r.video_url)}', 'Reese · ${esc(dayNice(r.day))} ${r.video_start != null ? "· the trade" : "recap"}', ${+r.video_start || 0}, ${+r.video_end || 0})">▶ ${r.video_start != null ? "Watch this trade" : "Watch his recap"}</button>${r.video_start != null ? ` <button class="small ghost" onclick="playVid('${esc(r.video_url)}', 'Reese · ${esc(dayNice(r.day))} recap')">Full video</button>` : ""}</p>` : ""}
     <div class="riskcard">${verdict}${xp ? ` <b>+${xp} XP</b>` : ""}<br>Your trades this session: ${mine.length ? mine.map((t) => `${t.dir > 0 ? "long" : "short"} ${money(+t.pnl)}`).join(", ") : "none"}</div>`+`</div></div>`, [{ t: "Close" }, ...(r.dir || (r.notes || []).length ? [{ t: "Next → Reese on your chart", primary: true, f: () => reeseOnChart(r) }] : [])]);   // KING_REESEWIN
   fillReeseShots($("dlgbox")); }
 function addXp(n) { prefs.xp = (prefs.xp || 0) + n; prefs.credits = (prefs.credits || 0) + Math.round(n / 5); savePrefs(); xpUI(); }
@@ -2334,13 +2334,13 @@ function mediaUI() { const M = prefs.media || (prefs.media = { show: false, tab:
   mediaLook(); $("m-ct").classList.toggle("on", !!M.ct); $("media").classList.toggle("thru", !!M.ct);
   if (M.x != null) { $("media").style.left = Math.min(M.x, innerWidth - 120) + "px"; $("media").style.top = Math.min(M.y, innerHeight - 60) + "px"; }
   if (!M.show) return; if (M.tab === "sp") spUI(); else if (M.tab === "yt") ytUI(); else libUI(); }
-function playVid(u, title, start, end) { const e = ytEmbed(u, start, end); if (!e) return toast("Can't play that video"); prefs.media = prefs.media || {}; if (!prefs.media.show) { prefs.media.show = true; savePrefs(); mediaUI(); }
+function playVid(u, title, start, end) { const e = ytEmbed(u, start, end); if (!e) return toast("Can't play that video"); prefs.media = prefs.media || {}; const lib = /^Reese ·/.test(title || "") && prefs.media.tab !== "lib"; if (lib) prefs.media.tab = "lib"; if (lib || !prefs.media.show) { prefs.media.show = true; savePrefs(); mediaUI(); }
   const clipped = end > start;
   $("m-vid").innerHTML = `<div class="vh"><span>${esc(title || "")}</span>${clipped ? '<button class="pb vfb" id="m-vf" title="Watch the whole video">Full video</button>' : ""}<button class="pb" id="m-vx" title="Close video">×</button></div><div class="vfr"><iframe id="m-vif" src="${e}" frameborder="0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>`;
   $("m-vid").classList.remove("hidden"); setTimeout(fitVideo, 0); $("m-vx").onclick = () => { $("m-vid").innerHTML = ""; $("m-vid").classList.add("hidden"); };
   if (clipped) { $("m-vf").onclick = () => playVid(u, String(title || "").replace(/ · the trade$/, "") + " · full video");
     ytIframeApi().then((Y) => { const fr = $("m-vif"); if (!Y || !fr) return; try { new Y.Player(fr, { events: { onStateChange: (ev) => { if (ev.data === 0) clipEnded(u, title); } } }); } catch (er) {} }); } }
-const setYt = (u) => playVid(u);
+const setYt = (u) => playVid(u), dayNice = (d) => new Date(d + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 const thumb = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`, vAgo = (d) => { const s = (Date.now() - new Date(d)) / 1000; return s < 3600 ? Math.max(1, s / 60 | 0) + "m" : s < 86400 ? (s / 3600 | 0) + "h" : s < 2592e3 ? (s / 86400 | 0) + "d" : new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
 const mmss = (s) => (s ? `${(s / 60) | 0}:${String(s % 60 | 0).padStart(2, "0")}` : "");
 const vcard = (id, title, sub, extra = "", cs = 0, ce = 0, lesson = "") => `<button class="vc" data-vid="${id}" data-title="${esc(title)}"${cs ? ` data-s="${cs}" data-e="${ce || 0}"` : ""}><span class="vt"><img loading="lazy" src="${thumb(id)}" alt="">${extra}</span><b>${esc(title)}</b><i>${esc(sub || "")}</i>${lesson ? `<small class="vlesson">💡 ${esc(lesson)}</small>` : ""}</button>`;   // KING_LESSON: 1-line lesson under each trade clip
@@ -2465,7 +2465,7 @@ function ytRender(el, list) { const reg = list.filter((v) => !v.short).slice(0, 
   el.className = "ytgrid"; el.innerHTML = (reg.slice(0, 8).map(card).join("") + shelf + reg.slice(8).map(card).join("")) || '<div class="mempty"><span>Nothing here yet.</span></div>'; }
 async function ytUI() { const el = $("m-yt"); if (!MCFG().google) { el.innerHTML = needSetup("YouTube"); return; } const t = jget("kz-yt");
   if (!t) { el.innerHTML = `<div class="mempty"><b>Your YouTube, next to the chart</b><span>Sign in with your own Google account to see the newest videos from your subscriptions, your liked videos, and search.</span><button class="primary small" id="yt-in">Connect YouTube</button></div>`; $("yt-in").onclick = () => ytConnect(false); return; }
-  if (Date.now() > t.exp) { el.innerHTML = `<div class="mempty"><span>Google signs you out of YouTube every hour. One click to pick back up.</span><button class="primary small" id="yt-in">Continue with YouTube</button><button class="pb tiny" id="yt-out">Sign out</button></div>`; $("yt-in").onclick = () => ytConnect(true); $("yt-out").onclick = () => { jset("kz-yt", null); ytFeed = null; ytUI(); }; return; }
+  if (Date.now() > t.exp) { el.innerHTML = `<div class="mempty"><span>Google signs you out of YouTube every hour. One click to pick back up.</span><button class="primary small" id="yt-in">Continue with YouTube</button><button class="small ghost" id="yt-out">Sign out</button></div>`; $("yt-in").onclick = () => ytConnect(true); $("yt-out").onclick = () => { jset("kz-yt", null); ytFeed = null; ytUI(); }; return; }
   return ytApp(el, t); }
 
 /* KING_YTAPP (King, Dec 1: "nothing is titled. it needs to be exactly like youtube": recommended, subscriptions on the left, saved for later, liked):
@@ -3813,8 +3813,8 @@ function mediaLook() { const M = prefs.media || {}, m = $("media"), op = M.op ||
 // takes the biggest size that fits both the width and the height left under the title bar (same in the pop-out window).
 function fitVideo() { const m = $("media"), M = prefs.media || {}, sized = !!(M.pop || (M.h && !M.big)); m.classList.toggle("sized", sized);
   const f = m.querySelector(".vfr"); if (!f) return; if (!sized) { f.style.maxWidth = ""; return; }
-  const top = [...m.children].filter((c) => !c.classList.contains("mbody") && !c.classList.contains("mres")).reduce((a, c) => a + c.offsetHeight, 0), vh = m.querySelector(".mvid .vh");
-  const avail = m.clientHeight - top - (vh ? vh.offsetHeight + 4 : 0) - 26; f.style.maxWidth = Math.max(200, Math.floor(avail * 16 / 9)) + "px"; }
+  const vh = m.querySelector(".mvid .vh");   // KING_VIDFIT (King, Jan 1): measure the body itself; adding up the children also counted the window-tall resize edges, so the video was always 200px wide
+  const avail = m.querySelector(".mbody").clientHeight - (vh ? vh.offsetHeight + 4 : 0) - 26; f.style.maxWidth = Math.max(200, Math.floor(avail * 16 / 9)) + "px"; }
 grip($("mres"), (e, st) => { const m = $("media"); if (!st.r) st.r = m.getBoundingClientRect(); prefs.media.big = false; m.classList.remove("big");
   prefs.media.w = Math.max(300, Math.min(innerWidth - st.r.left - 8, st.r.width + e.clientX - st.x)); prefs.media.h = Math.max(220, Math.min(innerHeight - st.r.top - 8, st.r.height + e.clientY - st.y)); mediaLook(); }, () => savePrefs());
 let mediaWin = null;

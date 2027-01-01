@@ -283,3 +283,5 @@ html body #choosedates.insess :is(span,svg){color:#fff!important}
 .endkv{margin:14px 0}
 /* the picker is a full-screen layer: always centered, never parked in a corner by the popup-placing code */
 html body #dpick{inset:0!important;left:0!important;top:0!important;right:0!important;bottom:0!important;width:auto!important;height:auto!important;max-width:none!important;max-height:none!important}
+/* KING_VIDFIT (King, Jan 1 2027): the video title is a plain line, not a page heading */
+body #media .mvid .vh{font:600 14px/1.3 var(--body)!important;letter-spacing:0!important;text-transform:none!important;color:var(--txt);margin:0 0 8px;padding:0 2px}
