@@ -4229,7 +4229,7 @@ function endAsk() { if (duel && !duel.fin) return toast("Finish your 1v1 first (
     [{ t: "Keep going" }, { t: "End, pick new dates", f: () => cancelSession() && dpOpen() }, { t: "End session", primary: true, f: () => { cancelSession(); } }]); }
 function cancelSession() { if (!DEMO && hist.some((t) => !t.id)) return toast("Your last trade isn't saved yet. Refresh the page, then end the session."), false; if (pos.qty || orders.length || (typeof busyElsewhere === "function" && busyElsewhere())) return toast("Close positions and cancel orders first");
   try { pause(); } catch (e) {} dpClose(); openClear(); loadReplay.mid = false; sess = null; room = null; for (const tf of ["1m", "15s"]) { B[tf].bars = []; B[tf].i = -1; } for (const k of Object.keys(X)) delete X[k]; months = new Set(); cursorT = 0; hist = [];
-  prefs.pl = null; prefs.lastStart = null; prefs.ended = true; lock = null; plUI(); savePrefs(); $("start").value = ""; acctStart().then(refresh); try { rebuildAll(); } catch (e) {} try { livePill(); } catch (e) {} dpLabel(); toast("Session ended"); kShowLatest(); return true; }
+  prefs.pl = null; prefs.lastStart = null; prefs.ended = true; lock = null; plUI(); savePrefs(); $("start").value = ""; acctStart().then(refresh); try { rebuildAll(); } catch (e) {} try { livePill(); } catch (e) {} dpLabel(); toast("Session ended"); kShowLatest(true); return true; }
 window.cancelSession = cancelSession;
 /* KING_CHARTGUARD (King, Nov 28: "changed my theme, came back, no candles"): coming back to Trade, any chart whose series lost its candles
    gets them back (and its view if it had none); with no session and nothing loaded, the newest data loads. */
@@ -4239,14 +4239,19 @@ function kChartGuard() { try { if (!sess && !(B["1m"].bars || []).length) return
       const r = p.chart.timeScale().getVisibleLogicalRange(); if (!r || r.to < 0 || r.from > p.candles.length) try { p.chart.timeScale().scrollToRealTime(); } catch (e) {}
       try { p.chart.applyOptions({}); paint(p); } catch (e) {} } } catch (e) {} }
 /* KING_CANCELLATEST (King, Nov 28): after cancelling, the chart shows the newest data there is (3 months, no session started) instead of going blank. */
-async function kShowLatest() { try { sym = $("sym").value || sym; inst = INST[sym] || inst; let ym = new Date().toISOString().slice(0, 7), probe = [];
+/* KING_SNAPLATEST (King, Jan 1: "after ending a session make all chart symbols snap to the most recent data on the 1 minute"): snap = every chart goes to 1m, its own
+   symbol's newest candle, a normal zoom and an automatic price scale. Only right after ending a session; a later refresh keeps the timeframes picked since. */
+async function kShowLatest(snap) { try { sym = $("sym").value || sym; inst = INST[sym] || inst; let ym = new Date().toISOString().slice(0, 7), probe = [];
+    if (snap) { panes.forEach((p) => (prefs.tfs[p.i] = "1m")); need15 = lock15; savePrefs(); tfUI(); panes.forEach(label); for (const k of [...monthCache.keys()]) if (k.slice(-7) >= addM(ym, -1)) monthCache.delete(k); }   // the newest months are fetched again, in case data came in while the page was open
     for (let k = 0; k < 6 && !probe.length; k++) { probe = await loadMonth(inst.data, "1m", ym); if (!probe.length) ym = addM(ym, -1); } if (!probe.length) return;
     const ms = [-2, -1, 0].map((k) => addM(ym, k)), got = (await Promise.all(ms.map((m) => loadMonth(inst.data, "1m", m)))).flat().sort((a, b) => a.t - b.t);
     if (sess || $("start").value) return;   // a new session started meanwhile: leave it alone
     months = new Set(ms); olderEnd = false; B["1m"].bars = got; B["15s"].bars = []; B["15s"].i = -1;
     B["1m"].i = B["1m"].bars.length - 1; cursorT = B["1m"].bars.length ? B["1m"].bars[B["1m"].i].t : 0;
-    await loadOthers(); rebuildAll(); panes.forEach((p) => { try { autoOn(p); p.chart.timeScale().scrollToRealTime(); } catch (e) {} });
-    toast("Showing the newest data. Choose dates to start a session"); } catch (e) {} }
+    await loadOthers(); if (sess || $("start").value) return;
+    for (const k of Object.keys(X)) { const b = X[k]["1m"].bars; if (b.length) cursorT = Math.max(cursorT, b[b.length - 1].t); } advOthers();   // each symbol up to its own newest candle
+    rebuildAll(); panes.forEach((p) => { try { if (snap) { kManual.delete(p.i); p.auto = true; p.chart.priceScale("right").applyOptions({ autoScale: true }); tfRestore(p, { live: true, w: 120, off: p.chart.timeScale().options().rightOffset || 8 }); } else p.chart.timeScale().scrollToRealTime(); autoOn(p); } catch (e) {} }); if (snap) scaleUI();
+    toast(`Showing the newest data (${fmt(loc(cursorT)).slice(0, 16)} NY). Choose dates to start a session`); } catch (e) {} }
 function dpLabel() { const b = $("choosedates"); if (!b) return; const on = !!sess, v = $("start").value, P = on && prefs.pl && prefs.pl.sid === sess.id ? prefs.pl : null; b.classList.toggle("insess", on); b.title = on ? "End this session" : "Choose dates"; if (!$("cd-end")) { const e = document.createElement("span"); e.id = "cd-end"; e.textContent = "end?"; b.append(e); } ($("cd-lbl") || b.querySelector("span:last-of-type")).textContent = P && P.days && P.days.length > 1 ? `${P.name} (${P.i + 1}/${P.days.length})` : v ? new Date(v.slice(0, 10) + "T12:00:00Z").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "Choose dates"; }
 $("choosedates") && ($("choosedates").onclick = () => (sess ? endAsk() : dpOpen())); $("gotobtn") && ($("gotobtn").onclick = dpOpen);
 $("start").addEventListener("change", dpLabel); setTimeout(() => { try { dpLabel(); } catch (e) {} }, 300);
